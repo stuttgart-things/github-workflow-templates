@@ -5,6 +5,15 @@ Consumers pin `@<sha> # vX.Y.Z`; Renovate proposes the bumps.
 
 ## Unreleased
 
+- `call-dagger-trivy-image-scan` (patch, fix): the template's permissions
+  now include `packages: read` next to `contents: read`. Before, the scan
+  job's `GITHUB_TOKEN` was capped at `contents: read`, so a token passed as
+  `registry-password` could lack `packages: read` and the pull of a private
+  ghcr.io package (e.g. the `ci-scratch-*` fallback) could fail even with
+  the calling job granting it. A called workflow can never exceed what the
+  calling job grants, so callers without `packages: read` are unaffected.
+  Inputs, defaults and outcome are unchanged.
+
 ## v1.4.1 (2026-12-08)
 
 - `call-ko-build` (patch, hardening): inputs, the GitHub context and step

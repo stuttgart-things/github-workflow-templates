@@ -71,8 +71,13 @@ on:
           For a private ghcr.io package of the calling repo pass the caller's
           GITHUB_TOKEN secret, with packages: read on the calling job.
 
+# packages: read so that the GITHUB_TOKEN a caller passes as
+# registry-password can pull a private ghcr.io package. A called workflow can
+# only keep or reduce what the calling job grants, never raise it: for a
+# caller without packages: read this stays none.
 permissions:
   contents: read
+  packages: read
 
 env:
   FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: "true"

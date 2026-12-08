@@ -186,10 +186,13 @@ same caller works for both outcomes: an image on ttl.sh is pulled
 anonymously, the token is not sent there. A ref without a host (Docker Hub
 short form, e.g. `nginx:1`) never gets credentials. The ref must be a plain
 image reference (`[host[:port]/]repo[:tag][@sha256:<digest>]`); anything
-else fails the job before the scan. The template's own token stays
-`contents: read`; the caller's `GITHUB_TOKEN` carries exactly the caller
-job's `packages: read`. `secrets: inherit` does not carry `GITHUB_TOKEN`,
-so pass it explicitly as above.
+else fails the job before the scan. Permissions: the template asks for
+`contents: read` and `packages: read`; a called workflow can only keep or
+reduce what the calling job grants, so the token the scan job gets has
+`packages: read` only when the calling job grants it. For a private image
+the calling job therefore needs `packages: read` (as above); without it
+the scan still works for public images. `secrets: inherit` does not carry
+`GITHUB_TOKEN`, so pass it explicitly as above.
 
 `ignore-unfixed: true` (default `false`) skips vulnerabilities without a
 fix, as Trivy's `--ignore-unfixed` does: only findings with status `fixed`
