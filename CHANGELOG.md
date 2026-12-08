@@ -5,6 +5,8 @@ Consumers pin `@<sha> # vX.Y.Z`; Renovate proposes the bumps.
 
 ## Unreleased
 
+## v1.3.0 (2026-12-08)
+
 - `call-ko-build`: opt-in registry fallback. New inputs `push-retries`
   (default `0`), `fallback-registry` (default `""` = off; supported
   `ghcr.io`) and `fallback-image-repo` (default
