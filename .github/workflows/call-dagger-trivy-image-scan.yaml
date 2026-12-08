@@ -41,6 +41,27 @@ on:
       continue-on-error:
         default: false
         type: boolean
+      registry-username:
+        default: ""
+        type: string
+        description: >-
+          User for the registry-password secret. Empty = github.actor (right
+          for ghcr.io with a GITHUB_TOKEN). Ignored without registry-password.
+      registry-host:
+        default: "ghcr.io"
+        type: string
+        description: >-
+          Registry the credentials belong to. They are only used when the
+          image ref is on this host, so an image that landed on ttl.sh is
+          still pulled anonymously and the token never goes elsewhere.
+    secrets:
+      registry-password:
+        required: false
+        description: >-
+          Password/token for pulling a private image (passed to Trivy as
+          TRIVY_USERNAME/TRIVY_PASSWORD). Unset = anonymous pull, as before.
+          For a private ghcr.io package of the calling repo pass the caller's
+          GITHUB_TOKEN secret, with packages: read on the calling job.
 
 permissions:
   contents: read
@@ -62,6 +83,9 @@ jobs:
 
       - name: Resolve image ref
         id: ref
+        env:
+          HAS_REGISTRY_PASSWORD: ${{ secrets.registry-password != '' }}
+          REGISTRY_HOST: ${{ inputs.registry-host }}
         run: |
           if [[ -n "${{ inputs.image-ref-artifact }}" ]]; then
             REF=$(cat image-ref.txt)
@@ -72,8 +96,18 @@ jobs:
             echo "::error::Neither image-ref nor image-ref-artifact resolved to a value"
             exit 1
           fi
-          echo "image-ref=$REF" >> "$GITHUB_OUTPUT"
-          echo "Scanning: $REF"
+          # Credentials only when the caller passed a registry-password and
+          # the image is on registry-host: otherwise the module call is the
+          # anonymous pull it always was.
+          AUTH_ARGS=""
+          if [[ "$HAS_REGISTRY_PASSWORD" == "true" && "$REF" == "${REGISTRY_HOST}/"* ]]; then
+            AUTH_ARGS="--registry-user env:REGISTRY_USER --registry-password env:REGISTRY_PASSWORD"
+          fi
+          {
+            echo "image-ref=$REF"
+            echo "auth-args=$AUTH_ARGS"
+          } >> "$GITHUB_OUTPUT"
+          echo "Scanning: $REF${AUTH_ARGS:+ (with registry credentials)}"
 
       - name: Scan image
         uses: dagger/dagger-for-github@27b130bf0f79a7f6fbbbe0fbca6760dc9bb40a77 # v8.4.1
@@ -85,7 +119,11 @@ jobs:
             --image-ref ${{ steps.ref.outputs.image-ref }}
             --severity ${{ inputs.severity }}
             --trivy-version ${{ inputs.trivy-version }}
+            ${{ steps.ref.outputs.auth-args }}
             export --path ./trivy-image-report.txt
+        env:
+          REGISTRY_USER: ${{ inputs.registry-username || github.actor }}
+          REGISTRY_PASSWORD: ${{ secrets.registry-password }}
 
       # Before the gate: a failing gate must not take the report with it.
       - name: Upload report
@@ -116,4 +154,8 @@ jobs:
             --image-ref ${{ steps.ref.outputs.image-ref }}
             --severity ${{ inputs.severity }}
             --trivy-version ${{ inputs.trivy-version }}
+            ${{ steps.ref.outputs.auth-args }}
             --fail-on-finding=true
+        env:
+          REGISTRY_USER: ${{ inputs.registry-username || github.actor }}
+          REGISTRY_PASSWORD: ${{ secrets.registry-password }}

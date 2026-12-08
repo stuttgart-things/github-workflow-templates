@@ -5,6 +5,23 @@ Consumers pin `@<sha> # vX.Y.Z`; Renovate proposes the bumps.
 
 ## Unreleased
 
+- `call-ko-build`: opt-in registry fallback. New inputs `push-retries`
+  (default `0`), `fallback-registry` (default `""` = off; supported
+  `ghcr.io`) and `fallback-image-repo` (default
+  `<owner>/ci-scratch-<repo>`), new output `registry-used`. When every
+  attempt against `registry` fails, the image goes to the scratch package
+  with a unique tag `<sha12>-<run_id>-<run_attempt>` (plus the caller's
+  tags); `image-ref` points there, and the run shows a warning and a job
+  summary note. Defaults keep the old behaviour; no new permissions
+  (`packages: write` was already required).
+- `call-dagger-trivy-image-scan`: optional secret `registry-password` and
+  inputs `registry-username` (default `github.actor`), `registry-host`
+  (default `ghcr.io`) to scan private images, e.g. the fallback scratch
+  package. Credentials are only used for refs on `registry-host`; without
+  the secret the scan pulls anonymously as before. The template's
+  permissions are unchanged (`contents: read`); the caller passes its own
+  `GITHUB_TOKEN` with `packages: read`.
+
 ## v1.2.0 (2026-11-25)
 
 - `call-repository-linting`: new step "Check dagger-module-version" (#234).

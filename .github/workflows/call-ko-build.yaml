@@ -47,10 +47,38 @@ on:
         default: true
         type: boolean
         description: "Push the image (false = build only, useful for forks)"
+      push-retries:
+        default: 0
+        type: number
+        description: >-
+          Extra build/push attempts against the primary registry, with a
+          linear backoff (15s, 30s, ...). 0 (default) keeps the single
+          attempt. Recommended together with fallback-registry: 2.
+      fallback-registry:
+        default: ""
+        type: string
+        description: >-
+          Registry to push to when every attempt against the primary registry
+          failed. Empty (default) = no fallback. Supported: ghcr.io (login
+          with GITHUB_TOKEN; covered by the packages: write this template
+          already requires). Only used when push is true; must differ from
+          registry.
+      fallback-image-repo:
+        default: ""
+        type: string
+        description: >-
+          Image repo path under the fallback registry. Defaults to
+          <owner>/ci-scratch-<repo> (lowercased): a scratch package, never
+          the release image path. ghcr.io creates a new package as private.
     outputs:
       image-ref:
-        description: "Fully-qualified pushed image reference (repo:firsttag)"
+        description: >-
+          Fully-qualified pushed image reference (repo:firsttag). When the
+          fallback was used: <fallback-repo>:<unique tag> (see registry-used).
         value: ${{ jobs.build.outputs.image-ref }}
+      registry-used:
+        description: "Registry the image actually landed in: registry, or fallback-registry"
+        value: ${{ jobs.build.outputs.registry-used }}
 
 permissions:
   contents: read
@@ -61,7 +89,8 @@ jobs:
     name: Build, Scan & Push Image
     runs-on: ${{ inputs.runs-on }}
     outputs:
-      image-ref: ${{ steps.image-repo.outputs.image-ref }}
+      image-ref: ${{ steps.build.outputs.image-ref }}
+      registry-used: ${{ steps.build.outputs.registry-used }}
 
     steps:
       - name: Checkout
@@ -87,6 +116,11 @@ jobs:
 
       - name: Set image repository
         id: image-repo
+        env:
+          FALLBACK_REGISTRY: ${{ inputs.fallback-registry }}
+          FALLBACK_IMAGE_REPO: ${{ inputs.fallback-image-repo }}
+          OWNER: ${{ github.repository_owner }}
+          REPO_NAME: ${{ github.event.repository.name }}
         run: |
           REGISTRY="${{ inputs.registry }}"
           IMAGE_REPO="${{ inputs.image-repo }}"
@@ -105,45 +139,128 @@ jobs:
           REPO="${REGISTRY}/${IMAGE_REPO}"
           FIRST_TAG="${TAGS%%,*}"
 
-          echo "repo=${REPO}" >> $GITHUB_OUTPUT
-          echo "tags=${TAGS}" >> $GITHUB_OUTPUT
-          echo "image-ref=${REPO}:${FIRST_TAG}" >> $GITHUB_OUTPUT
+          {
+            echo "repo=${REPO}"
+            echo "tags=${TAGS}"
+            echo "image-ref=${REPO}:${FIRST_TAG}"
+          } >> "$GITHUB_OUTPUT"
+
+          # Resolved only when asked for: without a fallback the build runs
+          # exactly as before.
+          if [ -n "$FALLBACK_REGISTRY" ]; then
+            if [ "$FALLBACK_REGISTRY" != "ghcr.io" ]; then
+              echo "::error::fallback-registry '${FALLBACK_REGISTRY}' is not supported (supported: ghcr.io)"
+              exit 1
+            fi
+            if [ "$FALLBACK_REGISTRY" = "$REGISTRY" ]; then
+              echo "::error::fallback-registry must differ from registry (${REGISTRY})"
+              exit 1
+            fi
+            if [ -z "$FALLBACK_IMAGE_REPO" ]; then
+              FALLBACK_IMAGE_REPO="${OWNER}/ci-scratch-${REPO_NAME}"
+            fi
+            # ghcr.io rejects upper-case repository names.
+            FALLBACK_IMAGE_REPO="$(echo "$FALLBACK_IMAGE_REPO" | tr '[:upper:]' '[:lower:]')"
+            echo "fallback-repo=${FALLBACK_REGISTRY}/${FALLBACK_IMAGE_REPO}" >> "$GITHUB_OUTPUT"
+          fi
 
       - name: Set build metadata
         id: build-meta
         run: |
-          echo "commit=$(git rev-parse HEAD)" >> $GITHUB_OUTPUT
-          echo "date=$(date -u +%Y-%m-%dT%H:%M:%SZ)" >> $GITHUB_OUTPUT
-          echo "version=$(git describe --tags --always 2>/dev/null || echo unset)" >> $GITHUB_OUTPUT
+          {
+            echo "commit=$(git rev-parse HEAD)"
+            echo "date=$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+            echo "version=$(git describe --tags --always 2>/dev/null || echo unset)"
+          } >> "$GITHUB_OUTPUT"
 
+      # Primary registry first, push-retries extra times. If it still fails
+      # and a fallback is configured, the same build goes to the fallback.
+      # A build that fails for a non-registry reason (compile error) fails
+      # on the fallback too, and the job fails as it did before.
       - name: Build and push image
+        id: build
         working-directory: ${{ inputs.working-directory }}
         run: |
-          ko build --bare \
-            --tags=${{ steps.image-repo.outputs.tags }} \
-            --push=${{ inputs.push }} \
-            --platform=${{ inputs.platforms }} \
-            ${{ inputs.build-path }}
+          ko_build() { # $1 = KO_DOCKER_REPO, $2 = comma-separated tags
+            KO_DOCKER_REPO="$1" ko build --bare \
+              --tags="$2" \
+              --push=${{ inputs.push }} \
+              --platform=${{ inputs.platforms }} \
+              ${{ inputs.build-path }}
+          }
+
+          ATTEMPTS=$(( RETRIES + 1 ))
+          RC=1
+          for i in $(seq 1 "$ATTEMPTS"); do
+            if ko_build "$KO_DOCKER_REPO" "$TAGS"; then
+              {
+                echo "image-ref=${IMAGE_REF}"
+                echo "registry-used=${REGISTRY}"
+              } >> "$GITHUB_OUTPUT"
+              exit 0
+            else
+              RC=$?
+            fi
+            if [ "$i" -lt "$ATTEMPTS" ]; then
+              echo "::warning::ko build/push to ${REGISTRY} failed (attempt ${i}/${ATTEMPTS}), retrying in $(( 15 * i ))s"
+              sleep $(( 15 * i ))
+            fi
+          done
+
+          if [ -z "$FALLBACK_REPO" ] || [ "${{ inputs.push }}" != "true" ]; then
+            exit "$RC"
+          fi
+
+          # A unique tag first, so image-ref names exactly this build even
+          # when concurrent runs push the same caller tags (e.g. latest) into
+          # the shared scratch package.
+          UNIQUE_TAG="${COMMIT:0:12}-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
+          echo "::warning::${REGISTRY} failed after ${ATTEMPTS} attempt(s); pushing to fallback ${FALLBACK_REPO}:${UNIQUE_TAG}"
+          echo "$GHCR_TOKEN" | ko login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          ko_build "$FALLBACK_REPO" "${UNIQUE_TAG},${TAGS}"
+          {
+            echo "image-ref=${FALLBACK_REPO}:${UNIQUE_TAG}"
+            echo "registry-used=${FALLBACK_REPO%%/*}"
+            echo "fallback-after=${ATTEMPTS}"
+          } >> "$GITHUB_OUTPUT"
         env:
           GOTOOLCHAIN: auto
           KO_DOCKER_REPO: ${{ steps.image-repo.outputs.repo }}
           VERSION: ${{ steps.build-meta.outputs.version }}
           BUILD_DATE: ${{ steps.build-meta.outputs.date }}
           COMMIT: ${{ steps.build-meta.outputs.commit }}
+          REGISTRY: ${{ inputs.registry }}
+          TAGS: ${{ steps.image-repo.outputs.tags }}
+          IMAGE_REF: ${{ steps.image-repo.outputs.image-ref }}
+          RETRIES: ${{ inputs.push-retries }}
+          FALLBACK_REPO: ${{ steps.image-repo.outputs.fallback-repo }}
+          GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Image Summary
+        env:
+          FALLBACK_AFTER: ${{ steps.build.outputs.fallback-after }}
         run: |
-          IMAGE="${{ steps.image-repo.outputs.image-ref }}"
-          echo "## Container Image Build Complete" >> $GITHUB_STEP_SUMMARY
-          echo "" >> $GITHUB_STEP_SUMMARY
-          echo "**Image:** \`${IMAGE}\`" >> $GITHUB_STEP_SUMMARY
-          echo "**Tags:** \`${{ steps.image-repo.outputs.tags }}\`" >> $GITHUB_STEP_SUMMARY
-          echo "" >> $GITHUB_STEP_SUMMARY
-          echo "**Pull command:**" >> $GITHUB_STEP_SUMMARY
-          echo "\`\`\`bash" >> $GITHUB_STEP_SUMMARY
-          echo "docker pull ${IMAGE}" >> $GITHUB_STEP_SUMMARY
-          echo "\`\`\`" >> $GITHUB_STEP_SUMMARY
-          if [ "${{ inputs.registry }}" = "ttl.sh" ]; then
-            echo "" >> $GITHUB_STEP_SUMMARY
-            echo "**Note:** ttl.sh images expire after 1 hour" >> $GITHUB_STEP_SUMMARY
-          fi
+          IMAGE="${{ steps.build.outputs.image-ref }}"
+          {
+            echo "## Container Image Build Complete"
+            echo ""
+            echo "**Image:** \`${IMAGE}\`"
+            echo "**Tags:** \`${{ steps.image-repo.outputs.tags }}\`"
+            echo ""
+            echo "**Pull command:**"
+            echo "\`\`\`bash"
+            echo "docker pull ${IMAGE}"
+            echo "\`\`\`"
+            if [ "${{ steps.build.outputs.registry-used }}" = "ttl.sh" ]; then
+              echo ""
+              echo "**Note:** ttl.sh images expire after 1 hour"
+            fi
+            if [ -n "$FALLBACK_AFTER" ]; then
+              echo ""
+              echo "> [!WARNING]"
+              echo "> **Fallback registry used:** \`${{ inputs.registry }}\` failed after ${FALLBACK_AFTER} attempt(s),"
+              echo "> so the image went to the scratch package \`${IMAGE%:*}\`."
+              echo "> It does not expire on its own (prune old versions), and a new ghcr.io"
+              echo "> package is private: a scan job needs registry credentials to pull it."
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"

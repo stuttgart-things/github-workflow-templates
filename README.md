@@ -116,6 +116,76 @@ When `registry: ghcr.io` the workflow uses `GITHUB_TOKEN` to log in (caller must
 `packages: write`). The first tag is exposed as the `image-ref` workflow output for
 downstream scan/deploy/PR-comment jobs.
 
+**Registry fallback (opt-in).** The default `ttl.sh` keeps scan/test images
+out of the target registry, but it is a public service that is sometimes
+unreachable. With a fallback, the build retries the primary registry and,
+if it still fails, pushes to a scratch package on ghcr.io instead of failing
+the run:
+
+| Input | Default | Meaning |
+|---|---|---|
+| `push-retries` | `0` | extra attempts against `registry` (backoff 15s, 30s, ...) |
+| `fallback-registry` | `""` (off) | `ghcr.io`; used only when all attempts failed and `push: true` |
+| `fallback-image-repo` | `<owner>/ci-scratch-<repo>` | scratch package, never the release image path |
+
+| Output | Meaning |
+|---|---|
+| `image-ref` | where the image actually is; on fallback `ghcr.io/<owner>/ci-scratch-<repo>:<sha12>-<run_id>-<run_attempt>` (caller `tags` are pushed as well) |
+| `registry-used` | `ttl.sh` / `ghcr.io` / ... |
+
+A fallback run shows a `::warning::` and a note in the job summary. Without
+`fallback-registry` and with `push-retries: 0` the build behaves as before.
+The ghcr.io login uses `GITHUB_TOKEN`; the caller job needs `packages: write`
+(already required by this template). The scratch package does not expire:
+prune it like PR tags (see CLEANUP PR-TAGGED GHCR ARTIFACTS). A new ghcr.io
+package is **private**, so the scan job needs credentials (next section).
+
+</details>
+
+<details><summary>BUILD WITH FALLBACK + TRIVY IMAGE SCAN</summary>
+
+Needs a template release newer than v1.2.0 (see CHANGELOG.md).
+
+```yaml
+permissions:
+  contents: read
+
+jobs:
+  build:
+    permissions:
+      contents: read
+      packages: write   # ghcr.io fallback push
+    uses: stuttgart-things/github-workflow-templates/.github/workflows/call-ko-build.yaml@<sha> # vX.Y.Z
+    with:
+      build-path: ./cmd/myapp
+      tags: ${{ github.sha }}
+      push-retries: 2
+      fallback-registry: ghcr.io
+
+  scan:
+    needs: build
+    permissions:
+      contents: read
+      packages: read    # pull a private ghcr.io scratch package
+    uses: stuttgart-things/github-workflow-templates/.github/workflows/call-dagger-trivy-image-scan.yaml@<sha> # vX.Y.Z
+    with:
+      image-ref: ${{ needs.build.outputs.image-ref }}
+      severity: HIGH,CRITICAL
+    secrets:
+      registry-password: ${{ secrets.GITHUB_TOKEN }}
+```
+
+`call-dagger-trivy-image-scan` pulls anonymously unless the optional secret
+`registry-password` is set **and** the image ref is on `registry-host`
+(default `ghcr.io`); then it hands `registry-username` (default
+`github.actor`) and the password to Trivy (`TRIVY_USERNAME`/`TRIVY_PASSWORD`
+via the Dagger module's `--registry-user`/`--registry-password`). So the
+same caller works for both outcomes: an image on ttl.sh is pulled
+anonymously, the token is not sent there. The template's own token stays
+`contents: read`; the caller's `GITHUB_TOKEN` carries exactly the caller
+job's `packages: read`. `secrets: inherit` does not carry `GITHUB_TOKEN`,
+so pass it explicitly as above.
+
 </details>
 
 <details><summary>PUSH KUSTOMIZE OCI BASE</summary>
