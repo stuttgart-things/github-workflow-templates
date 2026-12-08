@@ -5,6 +5,8 @@ Consumers pin `@<sha> # vX.Y.Z`; Renovate proposes the bumps.
 
 ## Unreleased
 
+## v1.4.1 (2026-12-08)
+
 - `call-ko-build` (patch, hardening): inputs, the GitHub context and step
   outputs no longer get pasted into `run:` scripts with `${{ }}`; they go
   through step `env:` and are used as quoted shell variables (`registry`,
