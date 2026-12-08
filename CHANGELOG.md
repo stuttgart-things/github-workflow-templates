@@ -5,6 +5,14 @@ Consumers pin `@<sha> # vX.Y.Z`; Renovate proposes the bumps.
 
 ## Unreleased
 
+- `call-ko-build` (patch, hardening): inputs, the GitHub context and step
+  outputs no longer get pasted into `run:` scripts with `${{ }}`; they go
+  through step `env:` and are used as quoted shell variables (`registry`,
+  `image-repo`, `tags`, `push`, `platforms`, `build-path`, the GHCR login
+  token and actor, and the job summary values). A value with quotes, `$`
+  or backticks can no longer run as shell code. Inputs, defaults and
+  outputs are unchanged.
+
 ## v1.4.0 (2026-12-08)
 
 - `call-dagger-trivy-image-scan`: optional input `ignore-unfixed` (default
