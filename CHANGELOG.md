@@ -5,6 +5,14 @@ Consumers pin `@<sha> # vX.Y.Z`; Renovate proposes the bumps.
 
 ## Unreleased
 
+- `call-dagger-trivy-image-scan`: optional input `ignore-unfixed` (default
+  `false`). Skips vulnerabilities without a fix, as Trivy's
+  `--ignore-unfixed` does (only status `fixed` is kept), in the uploaded
+  report and in the `fail-on-finding` gate, so a blocking CRITICAL gate
+  does not fail on CVEs that have no fix yet. The Dagger module has no such
+  argument, so the template filters the exported JSON report with `jq`.
+  Default keeps the old behaviour.
+
 ## v1.3.0 (2026-12-08)
 
 - `call-ko-build`: opt-in registry fallback. New inputs `push-retries`

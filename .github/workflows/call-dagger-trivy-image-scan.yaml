@@ -38,6 +38,14 @@ on:
           and its first findings are usually transitive, so most consumers want
           to read a report before gating on one. Turn it on once the list is
           known.
+      ignore-unfixed:
+        default: false
+        type: boolean
+        description: >-
+          Skip vulnerabilities without a fix, as Trivy's --ignore-unfixed does
+          (keep only status "fixed"). Applies to the uploaded report and to
+          the fail-on-finding gate, so a gate on CRITICAL does not block on
+          CVEs nobody can fix yet. Needs jq on the runner.
       continue-on-error:
         default: false
         type: boolean
@@ -139,6 +147,28 @@ jobs:
           REGISTRY_USER: ${{ steps.ref.outputs.use-auth == 'true' && (inputs.registry-username || github.actor) || '' }}
           REGISTRY_PASSWORD: ${{ steps.ref.outputs.use-auth == 'true' && secrets.registry-password || '' }}
 
+      # The module's scan-image has no ignore-unfixed argument and builds its
+      # own Trivy container, so neither the flag nor TRIVY_IGNORE_UNFIXED can
+      # reach Trivy from here. The exported JSON gives the same result:
+      # Trivy's --ignore-unfixed is shorthand for --ignore-status with every
+      # status except "fixed", and each vulnerability in the JSON carries its
+      # Status. ParsedSummary is rebuilt in the module's line format.
+      - name: Drop unfixed vulnerabilities
+        if: ${{ inputs.ignore-unfixed }}
+        env:
+          REPORT: trivy-image-report.txt
+        run: |
+          before=$(jq '[.Results[]?.Vulnerabilities[]?] | length' "$REPORT")
+          jq '
+            .Results |= ((. // []) | map(
+              if .Vulnerabilities then .Vulnerabilities |= map(select(.Status == "fixed")) else . end))
+            | .ParsedSummary = [.Results[] as $r | $r.Vulnerabilities[]?
+                | "[\(.Severity)] \(.VulnerabilityID) in \(.PkgName) \(.InstalledVersion) (fixed in \(.FixedVersion)) -- \($r.Target)"]
+          ' "$REPORT" > "$REPORT.tmp"
+          mv "$REPORT.tmp" "$REPORT"
+          after=$(jq '.ParsedSummary | length' "$REPORT")
+          echo "ignore-unfixed: kept $after of $before vulnerabilities (dropped $((before - after)) without a fix)"
+
       # Before the gate: a failing gate must not take the report with it.
       - name: Upload report
         if: always()
@@ -158,7 +188,7 @@ jobs:
       # parsing secrets rather than vulnerabilities. A consumer setting
       # continue-on-error: false got a gate that never fired.
       - name: Gate on findings
-        if: ${{ inputs.fail-on-finding }}
+        if: ${{ inputs.fail-on-finding && !inputs.ignore-unfixed }}
         uses: dagger/dagger-for-github@27b130bf0f79a7f6fbbbe0fbca6760dc9bb40a77 # v8.4.1
         with:
           version: ${{ inputs.dagger-version }}
@@ -173,3 +203,21 @@ jobs:
         env:
           REGISTRY_USER: ${{ steps.ref.outputs.use-auth == 'true' && (inputs.registry-username || github.actor) || '' }}
           REGISTRY_PASSWORD: ${{ steps.ref.outputs.use-auth == 'true' && secrets.registry-password || '' }}
+
+      # With ignore-unfixed the module's gate would count the unfixed findings
+      # it cannot drop, so the verdict comes from the filtered report instead:
+      # the same rule as --fail-on-finding (any vulnerability at the scanned
+      # severities), minus those without a fix.
+      - name: Gate on fixable findings
+        if: ${{ inputs.fail-on-finding && inputs.ignore-unfixed }}
+        env:
+          REPORT: trivy-image-report.txt
+          SEVERITY: ${{ inputs.severity }}
+        run: |
+          count=$(jq '.ParsedSummary | length' "$REPORT")
+          if [[ "$count" -gt 0 ]]; then
+            jq -r '.ParsedSummary[]' "$REPORT"
+            echo "::error::trivy found $count fixable vulnerabilities at severity $SEVERITY"
+            exit 1
+          fi
+          echo "No fixable vulnerabilities at severity $SEVERITY"

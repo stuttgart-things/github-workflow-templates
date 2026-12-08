@@ -191,6 +191,23 @@ else fails the job before the scan. The template's own token stays
 job's `packages: read`. `secrets: inherit` does not carry `GITHUB_TOKEN`,
 so pass it explicitly as above.
 
+`ignore-unfixed: true` (default `false`) skips vulnerabilities without a
+fix, as Trivy's `--ignore-unfixed` does: only findings with status `fixed`
+stay in the uploaded report and count for `fail-on-finding`. A blocking
+gate on CRITICAL that does not fail on CVEs nobody can fix yet:
+
+```yaml
+    with:
+      image-ref: ${{ needs.build.outputs.image-ref }}
+      severity: CRITICAL
+      fail-on-finding: true
+      ignore-unfixed: true
+```
+
+The Dagger module has no such flag, so the template filters the exported
+JSON report with `jq` (needs `jq` on the runner; GitHub-hosted runners
+have it) and gates on the filtered report.
+
 </details>
 
 <details><summary>PUSH KUSTOMIZE OCI BASE</summary>
