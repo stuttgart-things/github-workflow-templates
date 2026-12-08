@@ -261,7 +261,12 @@ so wire this up alongside any workflow that pushes `pr-<num>-<sha>` artifacts.
 
 The `call-ko-build` fallback pushes to `ghcr.io/<owner>/ci-scratch-<repo>`,
 and GHCR keeps those versions forever. Each repo that uses the fallback
-prunes its own scratch package on a schedule:
+prunes its own scratch package on a schedule. Schedule it at a time when
+no build of that repo runs: the version list is read once, so a build that
+reuses an old platform manifest while the prune deletes it can end up with
+a broken image. If a kept image's manifest cannot be read, nothing in that
+package is deleted and the job fails, so a lost permission does not stop
+pruning unnoticed.
 
 ```yaml
 on:

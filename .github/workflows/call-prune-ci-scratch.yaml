@@ -188,7 +188,8 @@ jobs:
               fi
             done < "${WORK}/roots.txt"
             if [ "$FETCH_OK" != "true" ]; then
-              echo "::warning::${PKG}: cannot read the manifest of kept image ${DIGEST}; nothing is deleted in this package."
+              echo "::error::${PKG}: cannot read the manifest of kept image ${DIGEST}; nothing is deleted in this package."
+              ERRORS=$((ERRORS + 1))
               echo "| \`${PKG}\` | ${COUNT} | skipped (manifest) | 0 | 0 |" >> "$GITHUB_STEP_SUMMARY"
               echo "::endgroup::"
               continue
