@@ -16,9 +16,11 @@ Consumers pin `@<sha> # vX.Y.Z`; Renovate proposes the bumps.
   container packages that the `call-ko-build` fallback writes to. Inputs
   `packages` (default `ci-scratch-<repo>`; only `ci-scratch-*` names are
   accepted), `min-age-days` (default `7`), `keep-latest` (default `5`
-  images, attachments and untagged platform manifests stay with their
-  image) and `dry-run` (default `true`). Uses the caller's `GITHUB_TOKEN`
-  with `packages: write`; no new secrets.
+  images, ranked by `updated_at`; the platform manifests they reference,
+  read from the registry, and their attachments stay) and `dry-run`
+  (default `true`; deletes only for exactly `false`). Outputs `planned`
+  and `deleted`. Uses the caller's `GITHUB_TOKEN` with `packages: write`;
+  no new secrets.
 
 ## v1.3.0 (2026-12-08)
 

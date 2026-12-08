@@ -284,30 +284,46 @@ jobs:
 | Input | Default | Meaning |
 |---|---|---|
 | `packages` | `ci-scratch-<repo>` | comma/newline list; every name must start with `ci-scratch-`, otherwise the job fails before any API call |
-| `min-age-days` | `7` | versions younger than this are always kept |
-| `keep-latest` | `5` | the newest N images are always kept (must be >= 1) |
-| `dry-run` | `true` | only list what would be deleted |
+| `min-age-days` | `7` | versions updated less than this many days ago are always kept |
+| `keep-latest` | `5` | the N most recently updated images are always kept (must be >= 1) |
+| `dry-run` | `true` | only list what would be deleted; deletes happen only for exactly `false` |
 
-A version is deleted only if it is older than `min-age-days` **and** older
-than the oldest of the `keep-latest` newest images (minus one hour). An
-"image" is a tagged version; `sha256-<digest>.sbom/.sig/.att` attachment
-tags do not count. Platform manifests (untagged) and SBOMs are pushed within
-minutes of their tagged index, so a kept image keeps its children, and
-untagged leftovers of old images go with them. A package is never emptied.
-A package that does not exist yet (no fallback push so far) is skipped
-with a warning.
+| Output | Meaning |
+|---|---|
+| `planned` | versions selected for deletion |
+| `deleted` | versions actually deleted (0 in a dry run) |
 
-No PAT or App token: the job uses the caller's `GITHUB_TOKEN`, which can
-only delete versions of packages the caller repo has the **Admin** role on
-(Package settings -> Manage Actions access). A package first pushed by that
-repo's workflow with `GITHUB_TOKEN` is linked to that repo; check that the
-role is Admin. Without access GHCR may answer 404 instead of 403, so a
-"not found" warning on a package that exists means: grant the role. Deleted versions can be
-restored from the package settings for 30 days.
+**What is kept.** An "image" is a tagged version;
+`sha256-<digest>.sbom/.sig/.att` attachment tags do not count. Images are
+ranked by `updated_at`, not `created_at`: re-tagging an existing digest (a
+revert, or a reproducible ko build) only bumps `updated_at`. Kept images are
+the `keep-latest` newest plus every image updated within `min-age-days`.
+For each kept image the job reads its manifest from the registry and
+protects every digest it references (platform manifests may be old,
+unchanged versions from earlier builds) and the attachments of the image
+and of those children. Everything else is deleted only if it was updated
+before `min-age-days` **and** before the oldest of the `keep-latest` images
+(minus one hour). A package is never emptied.
+
+If a manifest of a kept image cannot be read, nothing is deleted in that
+package (warning). A package that is not found is a warning for the
+default name (no fallback push so far) and an error for names set in
+`packages`. A failed delete does not stop the run; the job fails at the end.
+Runs are serialized per repo (`concurrency`, no cancel).
+
+**Token.** No PAT or App token: the job uses the caller's `GITHUB_TOKEN`
+(`packages: write`, which also covers the manifest pulls of a private
+package). It can only list and delete versions of packages the caller repo
+has the **Admin** role on (Package settings -> Manage Actions access). A
+package first pushed by that repo's workflow with `GITHUB_TOKEN` is linked
+to that repo; check that the role is Admin. Without access GHCR may answer
+404 instead of 403, so a "not found" on a package that exists means: grant
+the role. The owner may be an organization or a user. Deleted versions can
+be restored from the package settings for 30 days.
 
 `dry-run` defaults to `true` because deletes are not reviewed per run: the
 first run shows the plan in the log and the job summary, and the caller
-switches it off explicitly. The output `deleted` holds the count.
+switches it off explicitly.
 
 </details>
 
