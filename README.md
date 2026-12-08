@@ -139,7 +139,7 @@ pull requests from forks the fallback is skipped (logged), because a fork's
 `fallback-registry` and with `push-retries: 0` the build behaves as before.
 The ghcr.io login uses `GITHUB_TOKEN`; the caller job needs `packages: write`
 (already required by this template). The scratch package does not expire:
-prune it like PR tags (see CLEANUP PR-TAGGED GHCR ARTIFACTS). A new ghcr.io
+prune it on a schedule (see PRUNE CI-SCRATCH PACKAGES). A new ghcr.io
 package is **private**, so the scan job needs credentials (next section).
 
 </details>
@@ -254,6 +254,81 @@ Defaults to deleting every GHCR version whose tag starts with `pr-<num>-` for th
 closed PR. Set `dry-run: true` first to preview matches. Override `tag-pattern`
 for custom tagging schemes. GHCR retains PR-tagged versions forever otherwise,
 so wire this up alongside any workflow that pushes `pr-<num>-<sha>` artifacts.
+
+</details>
+
+<details><summary>PRUNE CI-SCRATCH PACKAGES</summary>
+
+The `call-ko-build` fallback pushes to `ghcr.io/<owner>/ci-scratch-<repo>`,
+and GHCR keeps those versions forever. Each repo that uses the fallback
+prunes its own scratch package on a schedule. Schedule it at a time when
+no build of that repo runs: the version list is read once, so a build that
+reuses an old platform manifest while the prune deletes it can end up with
+a broken image. If a kept image's manifest cannot be read, nothing in that
+package is deleted and the job fails, so a lost permission does not stop
+pruning unnoticed.
+
+```yaml
+on:
+  schedule:
+    - cron: "17 3 * * 1"   # weekly
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  prune:
+    permissions:
+      packages: write
+    uses: stuttgart-things/github-workflow-templates/.github/workflows/call-prune-ci-scratch.yaml@<sha> # vX.Y.Z
+    with:
+      dry-run: true   # set false after one dry run looked right
+```
+
+| Input | Default | Meaning |
+|---|---|---|
+| `packages` | `ci-scratch-<repo>` | comma/newline list; every name must start with `ci-scratch-`, otherwise the job fails before any API call |
+| `min-age-days` | `7` | versions updated less than this many days ago are always kept |
+| `keep-latest` | `5` | the N most recently updated images are always kept (must be >= 1) |
+| `dry-run` | `true` | only list what would be deleted; deletes happen only for exactly `false` |
+
+| Output | Meaning |
+|---|---|
+| `planned` | versions selected for deletion |
+| `deleted` | versions actually deleted (0 in a dry run) |
+
+**What is kept.** An "image" is a tagged version;
+`sha256-<digest>.sbom/.sig/.att` attachment tags do not count. Images are
+ranked by `updated_at`, not `created_at`: re-tagging an existing digest (a
+revert, or a reproducible ko build) only bumps `updated_at`. Kept images are
+the `keep-latest` newest plus every image updated within `min-age-days`.
+For each kept image the job reads its manifest from the registry and
+protects every digest it references (platform manifests may be old,
+unchanged versions from earlier builds) and the attachments of the image
+and of those children. Everything else is deleted only if it was updated
+before `min-age-days` **and** before the oldest of the `keep-latest` images
+(minus one hour). A package is never emptied.
+
+If a manifest of a kept image cannot be read, nothing is deleted in that
+package (warning). A package that is not found is a warning for the
+default name (no fallback push so far) and an error for names set in
+`packages`. A failed delete does not stop the run; the job fails at the end.
+Runs are serialized per repo (`concurrency`, no cancel).
+
+**Token.** No PAT or App token: the job uses the caller's `GITHUB_TOKEN`
+(`packages: write`, which also covers the manifest pulls of a private
+package). It can only list and delete versions of packages the caller repo
+has the **Admin** role on (Package settings -> Manage Actions access). A
+package first pushed by that repo's workflow with `GITHUB_TOKEN` is linked
+to that repo; check that the role is Admin. Without access GHCR may answer
+404 instead of 403, so a "not found" on a package that exists means: grant
+the role. The owner may be an organization or a user. Deleted versions can
+be restored from the package settings for 30 days.
+
+`dry-run` defaults to `true` because deletes are not reviewed per run: the
+first run shows the plan in the log and the job summary, and the caller
+switches it off explicitly.
 
 </details>
 

@@ -12,6 +12,15 @@ Consumers pin `@<sha> # vX.Y.Z`; Renovate proposes the bumps.
   does not fail on CVEs that have no fix yet. The Dagger module has no such
   argument, so the template filters the exported JSON report with `jq`.
   Default keeps the old behaviour.
+- New `call-prune-ci-scratch`: deletes old versions of the `ci-scratch-*`
+  container packages that the `call-ko-build` fallback writes to. Inputs
+  `packages` (default `ci-scratch-<repo>`; only `ci-scratch-*` names are
+  accepted), `min-age-days` (default `7`), `keep-latest` (default `5`
+  images, ranked by `updated_at`; the platform manifests they reference,
+  read from the registry, and their attachments stay) and `dry-run`
+  (default `true`; deletes only for exactly `false`). Outputs `planned`
+  and `deleted`. Uses the caller's `GITHUB_TOKEN` with `packages: write`;
+  no new secrets.
 
 ## v1.3.0 (2026-12-08)
 
