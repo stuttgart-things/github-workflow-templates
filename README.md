@@ -139,7 +139,7 @@ pull requests from forks the fallback is skipped (logged), because a fork's
 `fallback-registry` and with `push-retries: 0` the build behaves as before.
 The ghcr.io login uses `GITHUB_TOKEN`; the caller job needs `packages: write`
 (already required by this template). The scratch package does not expire:
-prune it like PR tags (see CLEANUP PR-TAGGED GHCR ARTIFACTS). A new ghcr.io
+prune it on a schedule (see PRUNE CI-SCRATCH PACKAGES). A new ghcr.io
 package is **private**, so the scan job needs credentials (next section).
 
 </details>
@@ -254,6 +254,60 @@ Defaults to deleting every GHCR version whose tag starts with `pr-<num>-` for th
 closed PR. Set `dry-run: true` first to preview matches. Override `tag-pattern`
 for custom tagging schemes. GHCR retains PR-tagged versions forever otherwise,
 so wire this up alongside any workflow that pushes `pr-<num>-<sha>` artifacts.
+
+</details>
+
+<details><summary>PRUNE CI-SCRATCH PACKAGES</summary>
+
+The `call-ko-build` fallback pushes to `ghcr.io/<owner>/ci-scratch-<repo>`,
+and GHCR keeps those versions forever. Each repo that uses the fallback
+prunes its own scratch package on a schedule:
+
+```yaml
+on:
+  schedule:
+    - cron: "17 3 * * 1"   # weekly
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  prune:
+    permissions:
+      packages: write
+    uses: stuttgart-things/github-workflow-templates/.github/workflows/call-prune-ci-scratch.yaml@<sha> # vX.Y.Z
+    with:
+      dry-run: true   # set false after one dry run looked right
+```
+
+| Input | Default | Meaning |
+|---|---|---|
+| `packages` | `ci-scratch-<repo>` | comma/newline list; every name must start with `ci-scratch-`, otherwise the job fails before any API call |
+| `min-age-days` | `7` | versions younger than this are always kept |
+| `keep-latest` | `5` | the newest N images are always kept (must be >= 1) |
+| `dry-run` | `true` | only list what would be deleted |
+
+A version is deleted only if it is older than `min-age-days` **and** older
+than the oldest of the `keep-latest` newest images (minus one hour). An
+"image" is a tagged version; `sha256-<digest>.sbom/.sig/.att` attachment
+tags do not count. Platform manifests (untagged) and SBOMs are pushed within
+minutes of their tagged index, so a kept image keeps its children, and
+untagged leftovers of old images go with them. A package is never emptied.
+A package that does not exist yet (no fallback push so far) is skipped
+with a warning.
+
+No PAT or App token: the job uses the caller's `GITHUB_TOKEN`, which can
+only delete versions of packages the caller repo has the **Admin** role on
+(Package settings -> Manage Actions access). A package first pushed by that
+repo's workflow with `GITHUB_TOKEN` is linked to that repo; check that the
+role is Admin. Without access GHCR may answer 404 instead of 403, so a
+"not found" warning on a package that exists means: grant the role. Deleted versions can be
+restored from the package settings for 30 days.
+
+`dry-run` defaults to `true` because deletes are not reviewed per run: the
+first run shows the plan in the log and the job summary, and the caller
+switches it off explicitly. The output `deleted` holds the count.
 
 </details>
 

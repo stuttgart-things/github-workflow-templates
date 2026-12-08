@@ -1,0 +1,161 @@
+---
+name: Prune ci-scratch GHCR Packages
+on:
+  workflow_call:
+    inputs:
+      runs-on:
+        default: ubuntu-latest
+        type: string
+      packages:
+        default: ""
+        type: string
+        description: >-
+          Newline- or comma-separated container package names to prune.
+          Empty (default) = ci-scratch-<repo> (lowercased), the package
+          call-ko-build's fallback pushes to. Every name must start with
+          "ci-scratch-"; anything else fails the job before any API call.
+      min-age-days:
+        default: 7
+        type: number
+        description: >-
+          Versions younger than this many days are always kept.
+      keep-latest:
+        default: 5
+        type: number
+        description: >-
+          Always keep the newest N images (tagged versions, ignoring
+          sha256-<digest>.sbom/.sig/.att attachment tags) together with
+          everything pushed alongside or after them (platform manifests,
+          SBOMs). Must be >= 1, so a package is never emptied.
+      dry-run:
+        default: true
+        type: boolean
+        description: >-
+          List the versions that would be deleted, without deleting.
+          Default true: set false once a dry run looked right.
+    outputs:
+      deleted:
+        description: "Number of versions deleted (dry run: would be deleted)."
+        value: ${{ jobs.prune.outputs.deleted }}
+
+jobs:
+  prune:
+    name: Prune ci-scratch versions
+    runs-on: ${{ inputs.runs-on }}
+    permissions:
+      packages: write
+    outputs:
+      deleted: ${{ steps.prune.outputs.deleted }}
+    steps:
+      - name: Prune versions
+        id: prune
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          OWNER: ${{ github.repository_owner }}
+          PACKAGES: ${{ inputs.packages }}
+          MIN_AGE_DAYS: ${{ inputs.min-age-days }}
+          KEEP_LATEST: ${{ inputs.keep-latest }}
+          DRY_RUN: ${{ inputs.dry-run }}
+          # Platform manifests and SBOMs of an image are pushed within
+          # minutes of its tagged index; everything newer than
+          # (oldest kept image - GRACE_SECONDS) stays.
+          GRACE_SECONDS: "3600"
+        run: |
+          set -euo pipefail
+
+          case "$MIN_AGE_DAYS" in ''|*[!0-9]*) echo "::error::min-age-days must be a non-negative integer (got: ${MIN_AGE_DAYS})"; exit 1 ;; esac
+          case "$KEEP_LATEST" in ''|*[!0-9]*) echo "::error::keep-latest must be an integer >= 1 (got: ${KEEP_LATEST})"; exit 1 ;; esac
+          if [ "$KEEP_LATEST" -lt 1 ]; then
+            echo "::error::keep-latest must be >= 1 (got: ${KEEP_LATEST})"
+            exit 1
+          fi
+
+          if [ -z "$(echo "$PACKAGES" | tr -d ', \n\t')" ]; then
+            PACKAGES="ci-scratch-${GITHUB_REPOSITORY#*/}"
+          fi
+          PACKAGES="$(echo "$PACKAGES" | tr ',\n' '  ' | tr '[:upper:]' '[:lower:]')"
+
+          # Validate every name before touching the API.
+          for PKG in $PACKAGES; do
+            if ! [[ "$PKG" =~ ^ci-scratch-[a-z0-9][a-z0-9._-]*$ ]]; then
+              echo "::error::Refusing package '${PKG}': only names matching ci-scratch-<name> are pruned."
+              exit 1
+            fi
+          done
+
+          NOW=$(date -u +%s)
+          AGE_CUTOFF=$((NOW - MIN_AGE_DAYS * 86400))
+          TOTAL=0
+          WORK=$(mktemp -d)
+
+          {
+            echo "## Prune ci-scratch packages"
+            echo ""
+            echo "min-age-days: \`${MIN_AGE_DAYS}\` · keep-latest: \`${KEEP_LATEST}\` · dry-run: \`${DRY_RUN}\`"
+            echo ""
+            echo "| Package | Versions | Delete |"
+            echo "|---|---|---|"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+          for PKG in $PACKAGES; do
+            echo "::group::${PKG}"
+            API="/orgs/${OWNER}/packages/container/${PKG}/versions"
+
+            if ! gh api --paginate "${API}?per_page=100" > "${WORK}/pages.json" 2> "${WORK}/err.txt"; then
+              if grep -q "HTTP 404" "${WORK}/err.txt"; then
+                echo "::warning::${PKG} not found: no fallback push yet, or ${GITHUB_REPOSITORY} has no access to it. Skipped."
+                echo "| \`${PKG}\` | not found | - |" >> "$GITHUB_STEP_SUMMARY"
+                echo "::endgroup::"
+                continue
+              fi
+              cat "${WORK}/err.txt" >&2
+              echo "::error::Cannot list ${PKG}. The GITHUB_TOKEN of ${GITHUB_REPOSITORY} needs the Admin role on the package: https://github.com/orgs/${OWNER}/packages/container/${PKG}/settings -> Manage Actions access."
+              exit 1
+            fi
+            # --paginate prints one JSON array per page.
+            jq -s 'add // []' "${WORK}/pages.json" > "${WORK}/versions.json"
+
+            jq -r \
+              --argjson keep "$KEEP_LATEST" \
+              --argjson age_cutoff "$AGE_CUTOFF" \
+              --argjson grace "$GRACE_SECONDS" '
+              def ts: .created_at | sub("\\.[0-9]+"; "") | fromdateiso8601;
+              def tags: .metadata.container.tags // [];
+              def attachment: test("^sha256-[0-9a-f]{64}\\.(sbom|sig|att)$");
+              [ .[] | . + {t: ts} ] | sort_by(-.t) as $all
+              | [ $all[] | select(tags | any(attachment | not)) ] as $images
+              | ($images[:$keep] | map(.id)) as $kept
+              | (if ($images | length) > 0
+                 then ($images[:$keep] | map(.t) | min) - $grace
+                 else ($all[0].t) end) as $anchor
+              | [ $age_cutoff, $anchor ] | min as $cutoff
+              | $all[]
+              | select(.t < $cutoff)
+              | select(.id as $id | $kept | index($id) | not)
+              | "\(.id)\t\(.created_at)\t\(tags | join(",") | if . == "" then "<untagged>" else . end)"
+              ' "${WORK}/versions.json" > "${WORK}/delete.tsv"
+
+            COUNT=$(jq 'length' "${WORK}/versions.json")
+            DEL=$(grep -c . "${WORK}/delete.tsv" || true)
+            echo "${PKG}: ${COUNT} versions, ${DEL} to delete"
+
+            while IFS=$'\t' read -r ID CREATED TAGS; do
+              [ -z "$ID" ] && continue
+              if [ "$DRY_RUN" = "true" ]; then
+                echo "[dry-run] would delete ${PKG} version ${ID} (${CREATED}, tags: ${TAGS})"
+              else
+                echo "Deleting ${PKG} version ${ID} (${CREATED}, tags: ${TAGS})"
+                gh api -X DELETE "${API}/${ID}" --silent
+              fi
+            done < "${WORK}/delete.tsv"
+
+            echo "| \`${PKG}\` | ${COUNT} | ${DEL} |" >> "$GITHUB_STEP_SUMMARY"
+            TOTAL=$((TOTAL + DEL))
+            echo "::endgroup::"
+          done
+
+          if [ "$DRY_RUN" = "true" ]; then
+            echo "::notice::Dry run: ${TOTAL} version(s) would be deleted. Set dry-run: false to prune."
+            printf '\nDry run, nothing deleted.\n' >> "$GITHUB_STEP_SUMMARY"
+          fi
+          echo "deleted=${TOTAL}" >> "$GITHUB_OUTPUT"
