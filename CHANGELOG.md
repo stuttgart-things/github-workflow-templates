@@ -5,6 +5,8 @@ Consumers pin `@<sha> # vX.Y.Z`; Renovate proposes the bumps.
 
 ## Unreleased
 
+## v1.4.0 (2026-12-08)
+
 - `call-dagger-trivy-image-scan`: optional input `ignore-unfixed` (default
   `false`). Skips vulnerabilities without a fix, as Trivy's
   `--ignore-unfixed` does (only status `fixed` is kept), in the uploaded
