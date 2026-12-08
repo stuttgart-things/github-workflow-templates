@@ -115,21 +115,23 @@ jobs:
 
       - name: Login to GHCR
         if: inputs.registry == 'ghcr.io' && inputs.push
-        run: echo "${{ secrets.GITHUB_TOKEN }}" | ko login ghcr.io -u ${{ github.actor }} --password-stdin
+        env:
+          GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: echo "$GHCR_TOKEN" | ko login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
 
       - name: Set image repository
         id: image-repo
         env:
+          REGISTRY: ${{ inputs.registry }}
+          IMAGE_REPO: ${{ inputs.image-repo }}
+          TAGS: ${{ inputs.tags }}
+          REPO_NAME: ${{ github.event.repository.name }}
           FALLBACK_REGISTRY: ${{ inputs.fallback-registry }}
           FALLBACK_IMAGE_REPO: ${{ inputs.fallback-image-repo }}
           OWNER: ${{ github.repository_owner }}
           PUSH_RETRIES: ${{ inputs.push-retries }}
           IS_FORK_PR: ${{ github.event.pull_request.head.repo.fork == true }}
         run: |
-          REGISTRY="${{ inputs.registry }}"
-          IMAGE_REPO="${{ inputs.image-repo }}"
-          TAGS="${{ inputs.tags }}"
-
           if [[ ! "$PUSH_RETRIES" =~ ^[0-9]+$ ]]; then
             echo "::error::push-retries must be a non-negative integer, got '${PUSH_RETRIES}'"
             exit 1
@@ -137,11 +139,11 @@ jobs:
 
           if [ "$REGISTRY" = "ttl.sh" ]; then
             if [ -z "$IMAGE_REPO" ]; then
-              IMAGE_REPO="${{ github.event.repository.name }}-$(openssl rand -hex 6)"
+              IMAGE_REPO="${REPO_NAME}-$(openssl rand -hex 6)"
             fi
           else
             if [ -z "$IMAGE_REPO" ]; then
-              IMAGE_REPO="${{ github.repository }}"
+              IMAGE_REPO="${GITHUB_REPOSITORY}"
             fi
           fi
 
@@ -196,9 +198,9 @@ jobs:
           ko_build() { # $1 = KO_DOCKER_REPO, $2 = comma-separated tags
             KO_DOCKER_REPO="$1" ko build --bare \
               --tags="$2" \
-              --push=${{ inputs.push }} \
-              --platform=${{ inputs.platforms }} \
-              ${{ inputs.build-path }}
+              --push="$PUSH" \
+              --platform="$PLATFORMS" \
+              "$BUILD_PATH"
           }
 
           ATTEMPTS=$(( RETRIES + 1 ))
@@ -219,7 +221,7 @@ jobs:
             fi
           done
 
-          if [ -z "$FALLBACK_REPO" ] || [ "${{ inputs.push }}" != "true" ]; then
+          if [ -z "$FALLBACK_REPO" ] || [ "$PUSH" != "true" ]; then
             exit "$RC"
           fi
 
@@ -243,6 +245,9 @@ jobs:
           BUILD_DATE: ${{ steps.build-meta.outputs.date }}
           COMMIT: ${{ steps.build-meta.outputs.commit }}
           REGISTRY: ${{ inputs.registry }}
+          PUSH: ${{ inputs.push }}
+          PLATFORMS: ${{ inputs.platforms }}
+          BUILD_PATH: ${{ inputs.build-path }}
           TAGS: ${{ steps.image-repo.outputs.tags }}
           IMAGE_REF: ${{ steps.image-repo.outputs.image-ref }}
           RETRIES: ${{ inputs.push-retries }}
@@ -251,27 +256,30 @@ jobs:
 
       - name: Image Summary
         env:
+          IMAGE: ${{ steps.build.outputs.image-ref }}
+          TAGS: ${{ steps.build.outputs.tags || steps.image-repo.outputs.tags }}
+          REGISTRY_USED: ${{ steps.build.outputs.registry-used }}
+          REGISTRY: ${{ inputs.registry }}
           FALLBACK_AFTER: ${{ steps.build.outputs.fallback-after }}
         run: |
-          IMAGE="${{ steps.build.outputs.image-ref }}"
           {
             echo "## Container Image Build Complete"
             echo ""
             echo "**Image:** \`${IMAGE}\`"
-            echo "**Tags:** \`${{ steps.build.outputs.tags || steps.image-repo.outputs.tags }}\`"
+            echo "**Tags:** \`${TAGS}\`"
             echo ""
             echo "**Pull command:**"
             echo "\`\`\`bash"
             echo "docker pull ${IMAGE}"
             echo "\`\`\`"
-            if [ "${{ steps.build.outputs.registry-used }}" = "ttl.sh" ]; then
+            if [ "$REGISTRY_USED" = "ttl.sh" ]; then
               echo ""
               echo "**Note:** ttl.sh images expire after 1 hour"
             fi
             if [ -n "$FALLBACK_AFTER" ]; then
               echo ""
               echo "> [!WARNING]"
-              echo "> **Fallback registry used:** \`${{ inputs.registry }}\` failed after ${FALLBACK_AFTER} attempt(s),"
+              echo "> **Fallback registry used:** \`${REGISTRY}\` failed after ${FALLBACK_AFTER} attempt(s),"
               echo "> so the image went to the scratch package \`${IMAGE%:*}\`."
               echo "> It does not expire on its own (prune old versions), and a new ghcr.io"
               echo "> package is private: a scan job needs registry credentials to pull it."
