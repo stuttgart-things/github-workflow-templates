@@ -86,25 +86,39 @@ jobs:
         env:
           HAS_REGISTRY_PASSWORD: ${{ secrets.registry-password != '' }}
           REGISTRY_HOST: ${{ inputs.registry-host }}
+          IMAGE_REF_INPUT: ${{ inputs.image-ref }}
+          IMAGE_REF_ARTIFACT: ${{ inputs.image-ref-artifact }}
         run: |
-          if [[ -n "${{ inputs.image-ref-artifact }}" ]]; then
+          if [[ -n "$IMAGE_REF_ARTIFACT" ]]; then
             REF=$(cat image-ref.txt)
           else
-            REF='${{ inputs.image-ref }}'
+            REF="$IMAGE_REF_INPUT"
           fi
           if [[ -z "$REF" ]]; then
             echo "::error::Neither image-ref nor image-ref-artifact resolved to a value"
             exit 1
           fi
+          # The ref ends up in a shell command line (dagger-for-github args,
+          # and `sh -c "trivy image ..."` in the module), so only plain image
+          # references get through: [host[:port]/]repo[:tag][@sha256:digest].
+          REF_PATTERN='^([a-z0-9.-]+(:[0-9]+)?/)?[A-Za-z0-9._/-]+(:[A-Za-z0-9._-]+)?(@sha256:[a-f0-9]{64})?$'
+          if [[ ! "$REF" =~ $REF_PATTERN ]]; then
+            echo "::error::image ref is not a plain image reference: ${REF@Q}"
+            exit 1
+          fi
           # Credentials only when the caller passed a registry-password and
           # the image is on registry-host: otherwise the module call is the
-          # anonymous pull it always was.
+          # anonymous pull it always was. A ref without a host (Docker Hub
+          # short form such as nginx:1) never matches.
+          USE_AUTH=false
           AUTH_ARGS=""
           if [[ "$HAS_REGISTRY_PASSWORD" == "true" && "$REF" == "${REGISTRY_HOST}/"* ]]; then
+            USE_AUTH=true
             AUTH_ARGS="--registry-user env:REGISTRY_USER --registry-password env:REGISTRY_PASSWORD"
           fi
           {
             echo "image-ref=$REF"
+            echo "use-auth=$USE_AUTH"
             echo "auth-args=$AUTH_ARGS"
           } >> "$GITHUB_OUTPUT"
           echo "Scanning: $REF${AUTH_ARGS:+ (with registry credentials)}"
@@ -122,8 +136,8 @@ jobs:
             ${{ steps.ref.outputs.auth-args }}
             export --path ./trivy-image-report.txt
         env:
-          REGISTRY_USER: ${{ inputs.registry-username || github.actor }}
-          REGISTRY_PASSWORD: ${{ secrets.registry-password }}
+          REGISTRY_USER: ${{ steps.ref.outputs.use-auth == 'true' && (inputs.registry-username || github.actor) || '' }}
+          REGISTRY_PASSWORD: ${{ steps.ref.outputs.use-auth == 'true' && secrets.registry-password || '' }}
 
       # Before the gate: a failing gate must not take the report with it.
       - name: Upload report
@@ -157,5 +171,5 @@ jobs:
             ${{ steps.ref.outputs.auth-args }}
             --fail-on-finding=true
         env:
-          REGISTRY_USER: ${{ inputs.registry-username || github.actor }}
-          REGISTRY_PASSWORD: ${{ secrets.registry-password }}
+          REGISTRY_USER: ${{ steps.ref.outputs.use-auth == 'true' && (inputs.registry-username || github.actor) || '' }}
+          REGISTRY_PASSWORD: ${{ steps.ref.outputs.use-auth == 'true' && secrets.registry-password || '' }}

@@ -77,7 +77,10 @@ on:
           fallback was used: <fallback-repo>:<unique tag> (see registry-used).
         value: ${{ jobs.build.outputs.image-ref }}
       registry-used:
-        description: "Registry the image actually landed in: registry, or fallback-registry"
+        description: >-
+          Registry the image landed in: registry, or fallback-registry when
+          the fallback was used. With push: false nothing is pushed and this
+          is the registry the image was built for.
         value: ${{ jobs.build.outputs.registry-used }}
 
 permissions:
@@ -120,11 +123,17 @@ jobs:
           FALLBACK_REGISTRY: ${{ inputs.fallback-registry }}
           FALLBACK_IMAGE_REPO: ${{ inputs.fallback-image-repo }}
           OWNER: ${{ github.repository_owner }}
-          REPO_NAME: ${{ github.event.repository.name }}
+          PUSH_RETRIES: ${{ inputs.push-retries }}
+          IS_FORK_PR: ${{ github.event.pull_request.head.repo.fork == true }}
         run: |
           REGISTRY="${{ inputs.registry }}"
           IMAGE_REPO="${{ inputs.image-repo }}"
           TAGS="${{ inputs.tags }}"
+
+          if [[ ! "$PUSH_RETRIES" =~ ^[0-9]+$ ]]; then
+            echo "::error::push-retries must be a non-negative integer, got '${PUSH_RETRIES}'"
+            exit 1
+          fi
 
           if [ "$REGISTRY" = "ttl.sh" ]; then
             if [ -z "$IMAGE_REPO" ]; then
@@ -147,7 +156,10 @@ jobs:
 
           # Resolved only when asked for: without a fallback the build runs
           # exactly as before.
-          if [ -n "$FALLBACK_REGISTRY" ]; then
+          if [ -n "$FALLBACK_REGISTRY" ] && [ "$IS_FORK_PR" = "true" ]; then
+            # A fork PR's GITHUB_TOKEN cannot write packages.
+            echo "Fork pull request: fallback-registry ${FALLBACK_REGISTRY} disabled for this run"
+          elif [ -n "$FALLBACK_REGISTRY" ]; then
             if [ "$FALLBACK_REGISTRY" != "ghcr.io" ]; then
               echo "::error::fallback-registry '${FALLBACK_REGISTRY}' is not supported (supported: ghcr.io)"
               exit 1
@@ -157,7 +169,7 @@ jobs:
               exit 1
             fi
             if [ -z "$FALLBACK_IMAGE_REPO" ]; then
-              FALLBACK_IMAGE_REPO="${OWNER}/ci-scratch-${REPO_NAME}"
+              FALLBACK_IMAGE_REPO="${OWNER}/ci-scratch-${GITHUB_REPOSITORY#*/}"
             fi
             # ghcr.io rejects upper-case repository names.
             FALLBACK_IMAGE_REPO="$(echo "$FALLBACK_IMAGE_REPO" | tr '[:upper:]' '[:lower:]')"
@@ -222,6 +234,7 @@ jobs:
             echo "image-ref=${FALLBACK_REPO}:${UNIQUE_TAG}"
             echo "registry-used=${FALLBACK_REPO%%/*}"
             echo "fallback-after=${ATTEMPTS}"
+            echo "tags=${UNIQUE_TAG},${TAGS}"
           } >> "$GITHUB_OUTPUT"
         env:
           GOTOOLCHAIN: auto
@@ -234,7 +247,7 @@ jobs:
           IMAGE_REF: ${{ steps.image-repo.outputs.image-ref }}
           RETRIES: ${{ inputs.push-retries }}
           FALLBACK_REPO: ${{ steps.image-repo.outputs.fallback-repo }}
-          GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GHCR_TOKEN: ${{ steps.image-repo.outputs.fallback-repo != '' && secrets.GITHUB_TOKEN || '' }}
 
       - name: Image Summary
         env:
@@ -245,7 +258,7 @@ jobs:
             echo "## Container Image Build Complete"
             echo ""
             echo "**Image:** \`${IMAGE}\`"
-            echo "**Tags:** \`${{ steps.image-repo.outputs.tags }}\`"
+            echo "**Tags:** \`${{ steps.build.outputs.tags || steps.image-repo.outputs.tags }}\`"
             echo ""
             echo "**Pull command:**"
             echo "\`\`\`bash"

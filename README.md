@@ -133,7 +133,9 @@ the run:
 | `image-ref` | where the image actually is; on fallback `ghcr.io/<owner>/ci-scratch-<repo>:<sha12>-<run_id>-<run_attempt>` (caller `tags` are pushed as well) |
 | `registry-used` | `ttl.sh` / `ghcr.io` / ... |
 
-A fallback run shows a `::warning::` and a note in the job summary. Without
+A fallback run shows a `::warning::` and a note in the job summary. On
+pull requests from forks the fallback is skipped (logged), because a fork's
+`GITHUB_TOKEN` cannot write packages. Without
 `fallback-registry` and with `push-retries: 0` the build behaves as before.
 The ghcr.io login uses `GITHUB_TOKEN`; the caller job needs `packages: write`
 (already required by this template). The scratch package does not expire:
@@ -181,7 +183,10 @@ jobs:
 `github.actor`) and the password to Trivy (`TRIVY_USERNAME`/`TRIVY_PASSWORD`
 via the Dagger module's `--registry-user`/`--registry-password`). So the
 same caller works for both outcomes: an image on ttl.sh is pulled
-anonymously, the token is not sent there. The template's own token stays
+anonymously, the token is not sent there. A ref without a host (Docker Hub
+short form, e.g. `nginx:1`) never gets credentials. The ref must be a plain
+image reference (`[host[:port]/]repo[:tag][@sha256:<digest>]`); anything
+else fails the job before the scan. The template's own token stays
 `contents: read`; the caller's `GITHUB_TOKEN` carries exactly the caller
 job's `packages: read`. `secrets: inherit` does not carry `GITHUB_TOKEN`,
 so pass it explicitly as above.
