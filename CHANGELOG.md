@@ -5,6 +5,8 @@ Consumers pin `@<sha> # vX.Y.Z`; Renovate proposes the bumps.
 
 ## Unreleased
 
+## v1.4.2 (2026-12-09)
+
 - `call-ko-build` (patch): the push to `fallback-registry` is retried once
   after 10s. The first push into a new ghcr.io package (e.g. the first
   fallback into `ci-scratch-<repo>`) can fail with `DENIED` while GHCR is
