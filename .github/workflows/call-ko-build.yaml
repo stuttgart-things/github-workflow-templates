@@ -231,7 +231,17 @@ jobs:
           UNIQUE_TAG="${COMMIT:0:12}-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
           echo "::warning::${REGISTRY} failed after ${ATTEMPTS} attempt(s); pushing to fallback ${FALLBACK_REPO}:${UNIQUE_TAG}"
           echo "$GHCR_TOKEN" | ko login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
-          ko_build "$FALLBACK_REPO" "${UNIQUE_TAG},${TAGS}"
+          # One retry: the first push into a package that does not exist yet
+          # can be DENIED while ghcr.io is still creating it; a second push
+          # a little later goes through.
+          if ! ko_build "$FALLBACK_REPO" "${UNIQUE_TAG},${TAGS}"; then
+            echo "::warning::ko build/push to fallback ${FALLBACK_REPO} failed (attempt 1/2), retrying in 10s"
+            sleep 10
+            if ! ko_build "$FALLBACK_REPO" "${UNIQUE_TAG},${TAGS}"; then
+              echo "::error::ko build/push to fallback ${FALLBACK_REPO} failed after 2 attempts"
+              exit 1
+            fi
+          fi
           {
             echo "image-ref=${FALLBACK_REPO}:${UNIQUE_TAG}"
             echo "registry-used=${FALLBACK_REPO%%/*}"

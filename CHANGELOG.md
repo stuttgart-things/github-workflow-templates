@@ -5,6 +5,11 @@ Consumers pin `@<sha> # vX.Y.Z`; Renovate proposes the bumps.
 
 ## Unreleased
 
+- `call-ko-build` (patch): the push to `fallback-registry` is retried once
+  after 10s. The first push into a new ghcr.io package (e.g. the first
+  fallback into `ci-scratch-<repo>`) can fail with `DENIED` while GHCR is
+  still creating the package; a rerun succeeded. A second failure fails the
+  job as before. Inputs, defaults and outputs are unchanged.
 - `call-dagger-trivy-image-scan` (docs only): the `registry-password`
   description and the README said that the caller's `GITHUB_TOKEN` with
   `packages: read` on the calling job can pull a private ghcr.io package.
