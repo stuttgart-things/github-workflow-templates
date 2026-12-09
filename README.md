@@ -133,6 +133,10 @@ the run:
 | `image-ref` | where the image actually is; on fallback `ghcr.io/<owner>/ci-scratch-<repo>:<sha12>-<run_id>-<run_attempt>` (caller `tags` are pushed as well) |
 | `registry-used` | `ttl.sh` / `ghcr.io` / ... |
 
+The fallback push is retried once after 10s: the very first push into a
+new ghcr.io package can be rejected with `DENIED` while GHCR is still
+creating the package. If the retry fails too, the job fails.
+
 A fallback run shows a `::warning::` and a note in the job summary. On
 pull requests from forks the fallback is skipped (logged), because a fork's
 `GITHUB_TOKEN` cannot write packages. Without
