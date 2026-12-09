@@ -140,7 +140,9 @@ pull requests from forks the fallback is skipped (logged), because a fork's
 The ghcr.io login uses `GITHUB_TOKEN`; the caller job needs `packages: write`
 (already required by this template). The scratch package does not expire:
 prune it on a schedule (see PRUNE CI-SCRATCH PACKAGES). A new ghcr.io
-package is **private**, so the scan job needs credentials (next section).
+package is **private**; the scan template cannot pull it with the caller's
+`GITHUB_TOKEN` (next section), so make the scratch package public or pass
+another token.
 
 </details>
 
@@ -168,13 +170,13 @@ jobs:
     needs: build
     permissions:
       contents: read
-      packages: read    # pull a private ghcr.io scratch package
     uses: stuttgart-things/github-workflow-templates/.github/workflows/call-dagger-trivy-image-scan.yaml@<sha> # vX.Y.Z
     with:
       image-ref: ${{ needs.build.outputs.image-ref }}
       severity: HIGH,CRITICAL
     secrets:
-      registry-password: ${{ secrets.GITHUB_TOKEN }}
+      # only needed for a private package; not GITHUB_TOKEN (see below)
+      registry-password: ${{ secrets.GHCR_READ_TOKEN }}
 ```
 
 `call-dagger-trivy-image-scan` pulls anonymously unless the optional secret
@@ -186,10 +188,24 @@ same caller works for both outcomes: an image on ttl.sh is pulled
 anonymously, the token is not sent there. A ref without a host (Docker Hub
 short form, e.g. `nginx:1`) never gets credentials. The ref must be a plain
 image reference (`[host[:port]/]repo[:tag][@sha256:<digest>]`); anything
-else fails the job before the scan. The template's own token stays
-`contents: read`; the caller's `GITHUB_TOKEN` carries exactly the caller
-job's `packages: read`. `secrets: inherit` does not carry `GITHUB_TOKEN`,
-so pass it explicitly as above.
+else fails the job before the scan.
+
+**Private ghcr.io packages:** the caller's `GITHUB_TOKEN` does not work as
+`registry-password`. Inside the template the token only has the template's
+`contents: read`, even when the calling job grants `packages: read`, and
+the pull fails with `DENIED: requested access to the resource is denied`.
+In an ordinary job with `packages: read` the `GITHUB_TOKEN` pulls the same
+package fine. Either make the package public (the scan then pulls
+anonymously) or store a token that can read the package, e.g. a personal
+access token (classic) with `read:packages`, as a repository or
+organization secret and pass it explicitly as above. `secrets: inherit`
+cannot supply it, because no secret can be named `registry-password`.
+
+Adding `packages: read` to the template itself would make the
+`GITHUB_TOKEN` work, but a caller that sets `permissions:` without
+`packages: read` would then fail at startup (`startup_failure`), even when
+it only scans public images. Because that would break existing callers,
+the template is not changed in place.
 
 `ignore-unfixed: true` (default `false`) skips vulnerabilities without a
 fix, as Trivy's `--ignore-unfixed` does: only findings with status `fixed`

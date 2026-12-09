@@ -5,6 +5,14 @@ Consumers pin `@<sha> # vX.Y.Z`; Renovate proposes the bumps.
 
 ## Unreleased
 
+- `call-dagger-trivy-image-scan` (docs only): the `registry-password`
+  description and the README said that the caller's `GITHUB_TOKEN` with
+  `packages: read` on the calling job can pull a private ghcr.io package.
+  It cannot: inside the template the token only has the template's
+  `contents: read`, so the pull is denied. The text now says so and names
+  what works (public package, or a token that is not the `GITHUB_TOKEN`).
+  No behaviour change.
+
 ## v1.4.1 (2026-12-08)
 
 - `call-ko-build` (patch, hardening): inputs, the GitHub context and step

@@ -68,8 +68,12 @@ on:
         description: >-
           Password/token for pulling a private image (passed to Trivy as
           TRIVY_USERNAME/TRIVY_PASSWORD). Unset = anonymous pull, as before.
-          For a private ghcr.io package of the calling repo pass the caller's
-          GITHUB_TOKEN secret, with packages: read on the calling job.
+          The caller's GITHUB_TOKEN does NOT work for a private ghcr.io
+          package: inside this workflow it only has the permissions below
+          (contents: read), so the pull is denied even when the calling job
+          grants packages: read. Pass a token that is not the GITHUB_TOKEN
+          and can read the package (e.g. a classic PAT with read:packages),
+          or scan a public package.
 
 permissions:
   contents: read
