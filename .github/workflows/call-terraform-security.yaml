@@ -42,11 +42,15 @@ jobs:
           fetch-depth: '0'
 
       - name: Run Trivy config scan
+        env:
+          ARTIFACT_NAME: ${{ inputs.artifact-name }}
+          SCAN_DIR: ${{ inputs.scan-dir }}
+          SEVERITY: ${{ inputs.severity }}
         run: |
           trivy config \
-            --severity ${{ inputs.severity }} \
+            --severity "${SEVERITY}" \
             --format table \
-            ${{ inputs.scan-dir }} | tee ./${{ inputs.artifact-name }}.txt
+            "${SCAN_DIR}" | tee "./${ARTIFACT_NAME}.txt"
 
       - name: Upload scan results
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

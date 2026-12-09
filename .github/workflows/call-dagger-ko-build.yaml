@@ -59,23 +59,31 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Install Dagger CLI
+        env:
+          DAGGER_VERSION: ${{ inputs.dagger-version }}
         run: |
           curl -fsSL https://dl.dagger.io/dagger/install.sh \
-            | BIN_DIR=$HOME/.local/bin DAGGER_VERSION="${{ inputs.dagger-version }}" sh
+            | BIN_DIR=$HOME/.local/bin DAGGER_VERSION="${DAGGER_VERSION}" sh
           echo "$HOME/.local/bin" >> "$GITHUB_PATH"
 
       - name: Build and push image
         id: ko
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          BUILD_PATH: ${{ inputs.build-path }}
+          DAGGER_MODULE: ${{ inputs.dagger-module }}
+          IMAGE_REPO: ${{ inputs.image-repo }}
+          KO_VERSION: ${{ inputs.ko-version }}
+          PUSH: ${{ inputs.push }}
+          WORKING_DIRECTORY: ${{ inputs.working-directory }}
         run: |
-          REF=$(dagger call -m "${{ inputs.dagger-module }}" \
+          REF=$(dagger call -m "${DAGGER_MODULE}" \
             ko-build \
-            --src "${{ inputs.working-directory }}" \
-            --build-arg "${{ inputs.build-path }}" \
-            --repo "${{ inputs.image-repo }}" \
-            --ko-version "${{ inputs.ko-version }}" \
-            --push "${{ inputs.push }}" \
+            --src "${WORKING_DIRECTORY}" \
+            --build-arg "${BUILD_PATH}" \
+            --repo "${IMAGE_REPO}" \
+            --ko-version "${KO_VERSION}" \
+            --push "${PUSH}" \
             --token-name GITHUB_TOKEN \
             --token env:GITHUB_TOKEN)
           echo "image-ref=$REF" >> "$GITHUB_OUTPUT"
@@ -83,7 +91,9 @@ jobs:
 
       - name: Write image ref file
         if: ${{ inputs.image-ref-artifact != '' }}
-        run: printf '%s' '${{ steps.ko.outputs.image-ref }}' > image-ref.txt
+        env:
+          IMAGE_REF: ${{ steps.ko.outputs.image-ref }}
+        run: printf '%s' "${IMAGE_REF}" > image-ref.txt
 
       - name: Upload image ref artifact
         if: ${{ inputs.image-ref-artifact != '' }}
@@ -93,9 +103,11 @@ jobs:
           path: image-ref.txt
 
       - name: Summary
+        env:
+          IMAGE_REF: ${{ steps.ko.outputs.image-ref }}
         run: |
           {
             echo "## Dagger KoBuild"
             echo ""
-            echo "**Image:** \`${{ steps.ko.outputs.image-ref }}\`"
+            echo "**Image:** \`${IMAGE_REF}\`"
           } >> "$GITHUB_STEP_SUMMARY"

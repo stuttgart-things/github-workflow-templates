@@ -71,9 +71,11 @@ jobs:
 
       - name: Build skip-hooks arg
         id: skip
+        env:
+          SKIP_HOOKS: ${{ inputs.skip-hooks }}
         run: |
           set -eu
-          raw='${{ inputs.skip-hooks }}'
+          raw="${SKIP_HOOKS}"
           if [ -n "$raw" ]; then
             echo "arg=--skip-hooks $raw" >> "$GITHUB_OUTPUT"
           else
@@ -97,9 +99,11 @@ jobs:
       - name: Display findings
         if: always()
         id: findings
+        env:
+          OUTPUT_FILE: ${{ inputs.output-file }}
         run: |
           set -eu
-          OUT='${{ inputs.output-file }}'
+          OUT="${OUTPUT_FILE}"
           if [ ! -f "$OUT" ]; then
             echo "::error::pre-commit findings file not found at $OUT"
             echo "failed=true" >> "$GITHUB_OUTPUT"
@@ -126,13 +130,15 @@ jobs:
 
       - name: Add to job summary
         if: always()
+        env:
+          OUTPUT_FILE: ${{ inputs.output-file }}
         run: |
           {
             echo '## Pre-commit Hooks'
             echo
-            if [ -f '${{ inputs.output-file }}' ]; then
+            if [ -f "${OUTPUT_FILE}" ]; then
               echo '```'
-              cat '${{ inputs.output-file }}'
+              cat "${OUTPUT_FILE}"
               echo '```'
             else
               echo '_no findings file produced_'

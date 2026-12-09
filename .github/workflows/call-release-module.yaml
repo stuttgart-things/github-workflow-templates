@@ -47,9 +47,11 @@ jobs:
       - name: Package module (zip)
         id: zip
         if: ${{ inputs.archive-kind == 'zip' }}
+        env:
+          MODULE_NAME: ${{ inputs.module-name }}
         run: |
-          zip -r ${{ inputs.module-name }}.zip * -j
-          echo "artifact=${{ inputs.module-name }}.zip" >> $GITHUB_ENV
+          zip -r "${MODULE_NAME}.zip" * -j
+          echo "artifact=${MODULE_NAME}.zip" >> $GITHUB_ENV
 
       - name: Package module (tar.gz)
         id: tar

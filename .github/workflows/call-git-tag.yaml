@@ -31,16 +31,20 @@ jobs:
     continue-on-error: ${{ inputs.continue-error }}
     steps:
       - name: Output tag version
+        env:
+          TAG_NAME: ${{ inputs.tag-name }}
         run: |
-          echo 'TAG NAME: ${{ inputs.tag-name }}'
+          echo "TAG NAME: ${TAG_NAME}"
 
       - name: Create Tag
         uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
+        env:
+          TAG_NAME: ${{ inputs.tag-name }}
         with:
           script: |
             github.rest.git.createRef({
               owner: context.repo.owner,
               repo: context.repo.repo,
-              ref: 'refs/tags/${{ inputs.tag-name }}',
+              ref: `refs/tags/${process.env.TAG_NAME}`,
               sha: context.sha
             })

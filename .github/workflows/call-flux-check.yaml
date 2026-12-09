@@ -71,38 +71,40 @@ jobs:
           cloud-token: ${{ secrets.DAGGER_CLOUD_TOKEN }}
 
       - name: Check Flux status
+        env:
+          KUBECTL_IMAGE: ${{ inputs.kubectl-image }}
         run: |
           echo "## Nodes" && echo ""
           docker run --rm -v /tmp/kubeconfig:/kubeconfig \
-            ${{ inputs.kubectl-image }} \
+            "${KUBECTL_IMAGE}" \
             --kubeconfig=/kubeconfig get nodes -o wide
 
           echo "" && echo "## Flux System Pods" && echo ""
           docker run --rm -v /tmp/kubeconfig:/kubeconfig \
-            ${{ inputs.kubectl-image }} \
+            "${KUBECTL_IMAGE}" \
             --kubeconfig=/kubeconfig get pods -n flux-system
 
           echo "" && echo "## FluxInstance" && echo ""
           docker run --rm -v /tmp/kubeconfig:/kubeconfig \
-            ${{ inputs.kubectl-image }} \
+            "${KUBECTL_IMAGE}" \
             --kubeconfig=/kubeconfig get fluxinstance -n flux-system -o wide 2>/dev/null || echo "No FluxInstance found"
 
           echo "" && echo "## GitRepositories" && echo ""
           docker run --rm -v /tmp/kubeconfig:/kubeconfig \
-            ${{ inputs.kubectl-image }} \
+            "${KUBECTL_IMAGE}" \
             --kubeconfig=/kubeconfig get gitrepositories -A 2>/dev/null || echo "No GitRepositories found"
 
           echo "" && echo "## Kustomizations" && echo ""
           docker run --rm -v /tmp/kubeconfig:/kubeconfig \
-            ${{ inputs.kubectl-image }} \
+            "${KUBECTL_IMAGE}" \
             --kubeconfig=/kubeconfig get kustomizations -A 2>/dev/null || echo "No Kustomizations found"
 
           echo "" && echo "## Secrets (flux-system)" && echo ""
           docker run --rm -v /tmp/kubeconfig:/kubeconfig \
-            ${{ inputs.kubectl-image }} \
+            "${KUBECTL_IMAGE}" \
             --kubeconfig=/kubeconfig get secrets -n flux-system
 
           echo "" && echo "## All Resources (flux-system)" && echo ""
           docker run --rm -v /tmp/kubeconfig:/kubeconfig \
-            ${{ inputs.kubectl-image }} \
+            "${KUBECTL_IMAGE}" \
             --kubeconfig=/kubeconfig get all -n flux-system

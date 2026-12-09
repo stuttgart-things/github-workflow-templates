@@ -85,8 +85,10 @@ jobs:
 
       - name: Check collection artifact
         id: meta
+        env:
+          COLLECTION_DIRECTORY: ${{ inputs.collection-directory }}
         run: |
-          COLLECTION_PACKAGE_PATH=$(ls --time=birth /tmp/${{ inputs.collection-directory }}/*.tar.gz | head -n 1)
+          COLLECTION_PACKAGE_PATH=$(ls --time=birth /tmp/"${COLLECTION_DIRECTORY}"/*.tar.gz | head -n 1)
           COLLECTION_PACKAGE_NAME=$(basename "${COLLECTION_PACKAGE_PATH}")
 
           # THE TAG NAMES A VERSION, NOT A FILE - THE EXTENSION BELONGS TO THE

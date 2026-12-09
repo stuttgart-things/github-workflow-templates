@@ -46,8 +46,10 @@ jobs:
 
       - name: Run terraform test
         working-directory: ${{ inputs.working-directory }}
+        env:
+          TEST_DIRECTORY: ${{ inputs.test-directory }}
         run: |
           terraform init
           terraform test \
-            -test-directory=${{ inputs.test-directory }} \
+            -test-directory="${TEST_DIRECTORY}" \
             ${{ inputs.verbose && '-verbose' || '' }}

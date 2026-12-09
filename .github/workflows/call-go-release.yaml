@@ -158,11 +158,13 @@ jobs:
 
       - name: Get new version
         id: version-after
+        env:
+          PREV_VERSION: ${{ steps.version-before.outputs.version }}
         run: |
           AFTER=$(git tag --sort=-v:refname | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' | head -1 || echo "none")
           echo "version=$AFTER" >> $GITHUB_OUTPUT
 
-          if [ "$AFTER" != "${{ steps.version-before.outputs.version }}" ] && [ "$AFTER" != "none" ]; then
+          if [ "$AFTER" != "${PREV_VERSION}" ] && [ "$AFTER" != "none" ]; then
             echo "new_release=true" >> $GITHUB_OUTPUT
             echo "New release: $AFTER"
           else
@@ -193,26 +195,30 @@ jobs:
 
       - name: Login to GHCR
         if: steps.version-after.outputs.new_release == 'true' && inputs.stage-image
-        run: echo "${{ secrets.GITHUB_TOKEN }}" | ko login ghcr.io -u ${{ github.actor }} --password-stdin
+        env:
+          GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: echo "${GHCR_TOKEN}" | ko login ghcr.io -u "${GITHUB_ACTOR}" --password-stdin
 
       - name: Build and push versioned image
         if: steps.version-after.outputs.new_release == 'true' && inputs.stage-image
         run: |
           export BUILD_DATE="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
-          VERSION="${{ steps.version-after.outputs.version }}"
           TAGS="${VERSION}"
-          EXTRA="${{ inputs.image-extra-tags }}"
+          EXTRA="${IMAGE_EXTRA_TAGS}"
           if [ -n "$EXTRA" ]; then
             TAGS="${TAGS},${EXTRA}"
           fi
           echo "Pushing tags: ${TAGS}"
-          ko build --bare --tags="${TAGS}" ${{ inputs.build-path }} \
-            --platform=${{ inputs.image-platforms }}
+          ko build --bare --tags="${TAGS}" "${BUILD_PATH:-.}" \
+            --platform="${IMAGE_PLATFORMS}"
         env:
           GOTOOLCHAIN: auto
           KO_DOCKER_REPO: ghcr.io/${{ github.repository }}
           VERSION: ${{ steps.version-after.outputs.version }}
           COMMIT: ${{ github.sha }}
+          BUILD_PATH: ${{ inputs.build-path }}
+          IMAGE_EXTRA_TAGS: ${{ inputs.image-extra-tags }}
+          IMAGE_PLATFORMS: ${{ inputs.image-platforms }}
 
       - name: Push kustomize base
         if: steps.version-after.outputs.new_release == 'true' && inputs.push-kustomize
@@ -247,39 +253,49 @@ jobs:
         if: steps.version-after.outputs.new_release == 'true' && (inputs.stage-image || inputs.push-kustomize)
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          KUSTOMIZE_OCI_REPO: ${{ inputs.kustomize-oci-repo }}
+          NEW_VERSION: ${{ steps.version-after.outputs.version }}
+          PUSH_KUSTOMIZE: ${{ inputs.push-kustomize }}
+          STAGE_IMAGE: ${{ inputs.stage-image }}
         run: |
-          VERSION="${{ steps.version-after.outputs.version }}"
+          VERSION="${NEW_VERSION}"
           EXISTING_BODY=$(gh release view "$VERSION" --json body --jq '.body')
 
           # Build artifacts table
           ARTIFACTS="### Artifacts\n\n| Artifact | Reference |\n|----------|-----------|"
-          if [ "${{ inputs.stage-image }}" = "true" ]; then
-            ARTIFACTS="${ARTIFACTS}\n| **Image** | \`ghcr.io/${{ github.repository }}:${VERSION}\` |"
+          if [ "${STAGE_IMAGE}" = "true" ]; then
+            ARTIFACTS="${ARTIFACTS}\n| **Image** | \`ghcr.io/${GITHUB_REPOSITORY}:${VERSION}\` |"
           fi
-          if [ "${{ inputs.push-kustomize }}" = "true" ]; then
-            ARTIFACTS="${ARTIFACTS}\n| **Kustomize** | \`${{ inputs.kustomize-oci-repo }}:${VERSION}\` |"
+          if [ "${PUSH_KUSTOMIZE}" = "true" ]; then
+            ARTIFACTS="${ARTIFACTS}\n| **Kustomize** | \`${KUSTOMIZE_OCI_REPO}:${VERSION}\` |"
           fi
 
           gh release edit "$VERSION" --notes "$(printf '%s\n\n%b' "$EXISTING_BODY" "$ARTIFACTS")"
 
       - name: Release summary
         if: steps.version-after.outputs.new_release == 'true'
+        env:
+          IMAGE_EXTRA_TAGS: ${{ inputs.image-extra-tags }}
+          KUSTOMIZE_OCI_REPO: ${{ inputs.kustomize-oci-repo }}
+          NEW_VERSION: ${{ steps.version-after.outputs.version }}
+          PUSH_KUSTOMIZE: ${{ inputs.push-kustomize }}
+          STAGE_IMAGE: ${{ inputs.stage-image }}
         run: |
-          VERSION="${{ steps.version-after.outputs.version }}"
+          VERSION="${NEW_VERSION}"
           echo "## Release $VERSION" >> $GITHUB_STEP_SUMMARY
           echo "" >> $GITHUB_STEP_SUMMARY
           echo "| Step | Details |" >> $GITHUB_STEP_SUMMARY
           echo "|------|---------|" >> $GITHUB_STEP_SUMMARY
           echo "| **Version** | \`$VERSION\` |" >> $GITHUB_STEP_SUMMARY
           echo "| **Binaries** | Published via GoReleaser |" >> $GITHUB_STEP_SUMMARY
-          if [ "${{ inputs.stage-image }}" = "true" ]; then
-            echo "| **Image** | \`ghcr.io/${{ github.repository }}:$VERSION\` |" >> $GITHUB_STEP_SUMMARY
-            if [ -n "${{ inputs.image-extra-tags }}" ]; then
-              echo "| **Extra tags** | \`${{ inputs.image-extra-tags }}\` |" >> $GITHUB_STEP_SUMMARY
+          if [ "${STAGE_IMAGE}" = "true" ]; then
+            echo "| **Image** | \`ghcr.io/${GITHUB_REPOSITORY}:$VERSION\` |" >> $GITHUB_STEP_SUMMARY
+            if [ -n "${IMAGE_EXTRA_TAGS}" ]; then
+              echo "| **Extra tags** | \`${IMAGE_EXTRA_TAGS}\` |" >> $GITHUB_STEP_SUMMARY
             fi
           fi
-          if [ "${{ inputs.push-kustomize }}" = "true" ]; then
-            echo "| **Kustomize** | \`${{ inputs.kustomize-oci-repo }}:$VERSION\` |" >> $GITHUB_STEP_SUMMARY
+          if [ "${PUSH_KUSTOMIZE}" = "true" ]; then
+            echo "| **Kustomize** | \`${KUSTOMIZE_OCI_REPO}:$VERSION\` |" >> $GITHUB_STEP_SUMMARY
           fi
 
       - name: No release summary

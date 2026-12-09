@@ -44,12 +44,14 @@ jobs:
         run: pip install mkdocs-material
 
       - name: Generate release history
+        env:
+          BRANCH_NAME: ${{ inputs.branch-name }}
         run: |
           if [ -f CHANGELOG.md ]; then
             {
               echo "# Release History"
               echo ""
-              echo "Auto-generated from [CHANGELOG.md](https://github.com/${{ github.repository }}/blob/${{ inputs.branch-name }}/CHANGELOG.md)."
+              echo "Auto-generated from [CHANGELOG.md](https://github.com/${GITHUB_REPOSITORY}/blob/${BRANCH_NAME}/CHANGELOG.md)."
               echo ""
               sed -E 's/^(#+) /\1# /' CHANGELOG.md
             } > docs/releases.md

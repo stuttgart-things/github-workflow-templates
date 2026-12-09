@@ -239,9 +239,11 @@ jobs:
           cloud-token: ${{ secrets.DAGGER_CLOUD_TOKEN }}
 
       - name: Install Dagger CLI
+        env:
+          DAGGER_VERSION: ${{ inputs.dagger-version }}
         run: |
           curl -fsSL https://dl.dagger.io/dagger/install.sh \
-            | BIN_DIR=$HOME/.local/bin DAGGER_VERSION="${{ inputs.dagger-version }}" sh
+            | BIN_DIR=$HOME/.local/bin DAGGER_VERSION="${DAGGER_VERSION}" sh
           echo "$HOME/.local/bin" >> "$GITHUB_PATH"
 
       - name: Bootstrap Clusterbook Cluster
@@ -250,44 +252,76 @@ jobs:
           SOPS_AGE_KEY: ${{ secrets.SOPS_AGE_KEY }}
           AGE_PUB: ${{ secrets.AGE_PUB }}
           GH_TOKEN: ${{ secrets.GH_TOKEN }}
+          ARGOCD_MODULE_VERSION: ${{ inputs.argocd-module-version }}
+          ARGOCD_NAMESPACE: ${{ inputs.argocd-namespace }}
+          BASE_BRANCH: ${{ inputs.base-branch }}
+          CLUSTER_LABELS: ${{ inputs.cluster-labels }}
+          CLUSTER_NAME: ${{ inputs.cluster-name }}
+          COMMIT_BRANCH_NAME: ${{ inputs.commit-branch-name }}
+          COMMIT_MESSAGE: ${{ inputs.commit-message }}
+          COMMIT_TO_GIT: ${{ inputs.commit-to-git }}
+          CREATE_PR: ${{ inputs.create-pr }}
+          DEPLOY: ${{ inputs.deploy }}
+          DEPLOY_NAMESPACE: ${{ inputs.deploy-namespace }}
+          DESTINATION_PATH: ${{ inputs.destination-path }}
+          DETECT_NETWORK_KEY: ${{ inputs.detect-network-key }}
+          ENTRYPOINT: ${{ inputs.entrypoint }}
+          FILE_NAME: ${{ inputs.file-name }}
+          KUBECONFIG_DATA_KEY: ${{ inputs.kubeconfig-data-key }}
+          KUBECONFIG_FILE_NAME: ${{ inputs.kubeconfig-file-name }}
+          KUBECONFIG_SECRET_NAME: ${{ inputs.kubeconfig-secret-name }}
+          KUBECONFIG_SECRET_NAMESPACE: ${{ inputs.kubeconfig-secret-namespace }}
+          KUBECONFIG_SOURCE_FILE: ${{ inputs.kubeconfig-source-file }}
+          MERGE_METHOD: ${{ inputs.merge-method }}
+          MERGE_PR: ${{ inputs.merge-pr }}
+          NAME: ${{ inputs.name }}
+          NETWORK_KEY: ${{ inputs.network-key }}
+          OCI_SOURCE: ${{ inputs.oci-source }}
+          OUTPUT_PATH: ${{ inputs.output-path }}
+          PROVIDER_CONFIG_NAME: ${{ inputs.provider-config-name }}
+          PR_BODY: ${{ inputs.pr-body }}
+          PR_TITLE: ${{ inputs.pr-title }}
+          RENDER_KUBECONFIG_SECRET: ${{ inputs.render-kubeconfig-secret }}
+          REPOSITORY: ${{ inputs.repository }}
+          VALUES_FILE: ${{ inputs.values-file }}
         run: |
           set -eu
-          mkdir -p "$(dirname "${{ inputs.output-path }}")"
+          mkdir -p "$(dirname "${OUTPUT_PATH}")"
 
           ARGS=(bootstrap-clusterbook-cluster)
 
           # Render params
-          [[ -n "${{ inputs.values-file }}" ]] && ARGS+=(--values-file "${{ inputs.values-file }}")
-          [[ -n "${{ inputs.name }}" ]] && ARGS+=(--name "${{ inputs.name }}")
-          [[ -n "${{ inputs.network-key }}" ]] && ARGS+=(--network-key "${{ inputs.network-key }}")
-          [[ -n "${{ inputs.cluster-name }}" ]] && ARGS+=(--cluster-name "${{ inputs.cluster-name }}")
-          [[ -n "${{ inputs.cluster-labels }}" ]] && ARGS+=(--cluster-labels "${{ inputs.cluster-labels }}")
-          [[ -n "${{ inputs.kubeconfig-secret-name }}" ]] && ARGS+=(--kubeconfig-secret-name "${{ inputs.kubeconfig-secret-name }}")
-          [[ -n "${{ inputs.kubeconfig-secret-namespace }}" ]] && ARGS+=(--kubeconfig-secret-namespace "${{ inputs.kubeconfig-secret-namespace }}")
-          [[ -n "${{ inputs.argocd-namespace }}" ]] && ARGS+=(--argocd-namespace "${{ inputs.argocd-namespace }}")
-          [[ -n "${{ inputs.provider-config-name }}" ]] && ARGS+=(--provider-config-name "${{ inputs.provider-config-name }}")
-          [[ -n "${{ inputs.oci-source }}" ]] && ARGS+=(--oci-source "${{ inputs.oci-source }}")
-          [[ -n "${{ inputs.entrypoint }}" ]] && ARGS+=(--entrypoint "${{ inputs.entrypoint }}")
+          [[ -n "${VALUES_FILE}" ]] && ARGS+=(--values-file "${VALUES_FILE}")
+          [[ -n "${NAME}" ]] && ARGS+=(--name "${NAME}")
+          [[ -n "${NETWORK_KEY}" ]] && ARGS+=(--network-key "${NETWORK_KEY}")
+          [[ -n "${CLUSTER_NAME}" ]] && ARGS+=(--cluster-name "${CLUSTER_NAME}")
+          [[ -n "${CLUSTER_LABELS}" ]] && ARGS+=(--cluster-labels "${CLUSTER_LABELS}")
+          [[ -n "${KUBECONFIG_SECRET_NAME}" ]] && ARGS+=(--kubeconfig-secret-name "${KUBECONFIG_SECRET_NAME}")
+          [[ -n "${KUBECONFIG_SECRET_NAMESPACE}" ]] && ARGS+=(--kubeconfig-secret-namespace "${KUBECONFIG_SECRET_NAMESPACE}")
+          [[ -n "${ARGOCD_NAMESPACE}" ]] && ARGS+=(--argocd-namespace "${ARGOCD_NAMESPACE}")
+          [[ -n "${PROVIDER_CONFIG_NAME}" ]] && ARGS+=(--provider-config-name "${PROVIDER_CONFIG_NAME}")
+          [[ -n "${OCI_SOURCE}" ]] && ARGS+=(--oci-source "${OCI_SOURCE}")
+          [[ -n "${ENTRYPOINT}" ]] && ARGS+=(--entrypoint "${ENTRYPOINT}")
 
           # Toggles (only set when true; module defaults all false)
-          [[ "${{ inputs.detect-network-key }}" == "true" ]] && ARGS+=(--detect-network-key=true)
-          [[ "${{ inputs.render-kubeconfig-secret }}" == "true" ]] && ARGS+=(--render-kubeconfig-secret=true)
-          [[ "${{ inputs.deploy }}" == "true" ]] && ARGS+=(--deploy=true --deploy-namespace "${{ inputs.deploy-namespace }}")
-          [[ "${{ inputs.commit-to-git }}" == "true" ]] && ARGS+=(--commit-to-git=true)
-          [[ "${{ inputs.create-pr }}" == "true" ]] && ARGS+=(--create-pr=true)
-          [[ "${{ inputs.merge-pr }}" == "true" ]] && ARGS+=(--merge-pr=true)
+          [[ "${DETECT_NETWORK_KEY}" == "true" ]] && ARGS+=(--detect-network-key=true)
+          [[ "${RENDER_KUBECONFIG_SECRET}" == "true" ]] && ARGS+=(--render-kubeconfig-secret=true)
+          [[ "${DEPLOY}" == "true" ]] && ARGS+=(--deploy=true --deploy-namespace "${DEPLOY_NAMESPACE}")
+          [[ "${COMMIT_TO_GIT}" == "true" ]] && ARGS+=(--commit-to-git=true)
+          [[ "${CREATE_PR}" == "true" ]] && ARGS+=(--create-pr=true)
+          [[ "${MERGE_PR}" == "true" ]] && ARGS+=(--merge-pr=true)
 
           # Kubeconfig source file + age keys (for render-kubeconfig-secret)
-          if [[ "${{ inputs.render-kubeconfig-secret }}" == "true" ]]; then
-            [[ -n "${{ inputs.kubeconfig-source-file }}" ]] && ARGS+=(--kubeconfig-source-file "${{ inputs.kubeconfig-source-file }}")
+          if [[ "${RENDER_KUBECONFIG_SECRET}" == "true" ]]; then
+            [[ -n "${KUBECONFIG_SOURCE_FILE}" ]] && ARGS+=(--kubeconfig-source-file "${KUBECONFIG_SOURCE_FILE}")
             ARGS+=(--sops-key env:SOPS_AGE_KEY)
             ARGS+=(--age-public-key env:AGE_PUB)
-            ARGS+=(--kubeconfig-data-key "${{ inputs.kubeconfig-data-key }}")
-            ARGS+=(--kubeconfig-file-name "${{ inputs.kubeconfig-file-name }}")
+            ARGS+=(--kubeconfig-data-key "${KUBECONFIG_DATA_KEY}")
+            ARGS+=(--kubeconfig-file-name "${KUBECONFIG_FILE_NAME}")
           fi
 
           # Plaintext kubeconfig Secret (for deploy / detect-network-key)
-          if [[ "${{ inputs.deploy }}" == "true" || "${{ inputs.detect-network-key }}" == "true" ]]; then
+          if [[ "${DEPLOY}" == "true" || "${DETECT_NETWORK_KEY}" == "true" ]]; then
             if [[ -f /tmp/kubeconfig ]]; then
               ARGS+=(--kube-config file:///tmp/kubeconfig)
             else
@@ -297,17 +331,17 @@ jobs:
           fi
 
           # Commit / PR
-          if [[ "${{ inputs.commit-to-git }}" == "true" ]]; then
-            ARGS+=(--repository "${{ inputs.repository }}")
+          if [[ "${COMMIT_TO_GIT}" == "true" ]]; then
+            ARGS+=(--repository "${REPOSITORY}")
             ARGS+=(--git-token env:GH_TOKEN)
-            ARGS+=(--branch-name "${{ inputs.commit-branch-name }}")
-            ARGS+=(--destination-path "${{ inputs.destination-path }}")
-            ARGS+=(--file-name "${{ inputs.file-name }}")
-            ARGS+=(--commit-message "${{ inputs.commit-message }}")
-            ARGS+=(--base-branch "${{ inputs.base-branch }}")
-            [[ -n "${{ inputs.pr-title }}" ]] && ARGS+=(--pr-title "${{ inputs.pr-title }}")
-            [[ -n "${{ inputs.pr-body }}" ]] && ARGS+=(--pr-body "${{ inputs.pr-body }}")
-            ARGS+=(--merge-method "${{ inputs.merge-method }}")
+            ARGS+=(--branch-name "${COMMIT_BRANCH_NAME}")
+            ARGS+=(--destination-path "${DESTINATION_PATH}")
+            ARGS+=(--file-name "${FILE_NAME}")
+            ARGS+=(--commit-message "${COMMIT_MESSAGE}")
+            ARGS+=(--base-branch "${BASE_BRANCH}")
+            [[ -n "${PR_TITLE}" ]] && ARGS+=(--pr-title "${PR_TITLE}")
+            [[ -n "${PR_BODY}" ]] && ARGS+=(--pr-body "${PR_BODY}")
+            ARGS+=(--merge-method "${MERGE_METHOD}")
           fi
 
           # Force a fresh function-level cache key per run. Without this,
@@ -316,17 +350,19 @@ jobs:
           # never replay — see stuttgart-things/blueprints#168.
           ARGS+=(--cache-buster "$(date +%s%N)")
 
-          MODULE="github.com/stuttgart-things/blueprints/argocd@${{ inputs.argocd-module-version }}"
-          echo "Running: dagger call -m $MODULE ${ARGS[*]} export --path ${{ inputs.output-path }}"
-          dagger call -m "$MODULE" "${ARGS[@]}" export --path "${{ inputs.output-path }}"
+          MODULE="github.com/stuttgart-things/blueprints/argocd@${ARGOCD_MODULE_VERSION}"
+          echo "Running: dagger call -m $MODULE ${ARGS[*]} export --path ${OUTPUT_PATH}"
+          dagger call -m "$MODULE" "${ARGS[@]}" export --path "${OUTPUT_PATH}"
 
       - name: Show rendered cluster config
         if: always()
+        env:
+          OUTPUT_PATH: ${{ inputs.output-path }}
         run: |
-          if [[ -f "${{ inputs.output-path }}" ]]; then
-            cat "${{ inputs.output-path }}"
+          if [[ -f "${OUTPUT_PATH}" ]]; then
+            cat "${OUTPUT_PATH}"
           else
-            echo "No output file at ${{ inputs.output-path }}"
+            echo "No output file at ${OUTPUT_PATH}"
           fi
 
       - name: Upload rendered config

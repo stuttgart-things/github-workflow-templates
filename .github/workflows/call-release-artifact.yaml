@@ -54,8 +54,10 @@ jobs:
             /tmp
 
       - name: Verify artifact
+        env:
+          ARTIFACT_NAME: ${{ inputs.artifact-name }}
         run: |
-          du -sh /tmp/${{ inputs.artifact-name }}
+          du -sh "/tmp/${ARTIFACT_NAME}"
         shell: bash
 
       # CONSUMERS ansible-galaxy install FROM A PLAIN HTTPS URL WITH NOTHING TO
@@ -63,13 +65,15 @@ jobs:
       # THERE IS SOMETHING TO VERIFY AGAINST
       - name: Generate Checksum
         id: checksum
+        env:
+          ARTIFACT_NAME: ${{ inputs.artifact-name }}
         run: |
           set -eu
           cd /tmp
-          sha256sum "${{ inputs.artifact-name }}" > "${{ inputs.artifact-name }}.sha256"
-          cat "${{ inputs.artifact-name }}.sha256"
+          sha256sum "${ARTIFACT_NAME}" > "${ARTIFACT_NAME}.sha256"
+          cat "${ARTIFACT_NAME}.sha256"
 
-          DIGEST=$(cut -d' ' -f1 < "${{ inputs.artifact-name }}.sha256")
+          DIGEST=$(cut -d' ' -f1 < "${ARTIFACT_NAME}.sha256")
           echo "sha256=${DIGEST}" >> "$GITHUB_OUTPUT"
         shell: bash
 

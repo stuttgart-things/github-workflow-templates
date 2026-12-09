@@ -139,8 +139,11 @@ jobs:
     steps:
       - name: Reject unsupported combinations
         shell: bash
+        env:
+          EXECUTOR: ${{ inputs.executor }}
+          OPERATION: ${{ inputs.operation }}
         run: |
-          if [[ "${{ inputs.executor }}" == "dagger" && "${{ inputs.operation }}" == "plan" ]]; then
+          if [[ "${EXECUTOR}" == "dagger" && "${OPERATION}" == "plan" ]]; then
             echo "::error::executor=dagger does not support operation=plan (dagger/terraform Execute has no plan op). Use executor=cli."
             exit 1
           fi
@@ -176,9 +179,11 @@ jobs:
         shell: bash
         env:
           SOPS_AGE_KEY: ${{ secrets.SOPS_AGE_KEY }}
+          BLUEPRINTS_VERSION: ${{ inputs.blueprints-version }}
+          SOPS_MODULE_VERSION: ${{ inputs.sops-module-version }}
         run: |
           set -eo pipefail
-          dagger call -m github.com/stuttgart-things/dagger/sops@${{ inputs.sops-module-version }} \
+          dagger call -m "github.com/stuttgart-things/dagger/sops@${SOPS_MODULE_VERSION}" \
             decrypt \
             --age-key env:SOPS_AGE_KEY \
             --encrypted-file "${KUBE_CONFIG_ENC}" \
@@ -186,7 +191,7 @@ jobs:
             >/dev/null 2>/tmp/dagger-kubeconfig.err || { echo "::error::kubeconfig decrypt failed"; tail -40 /tmp/dagger-kubeconfig.err; exit 1; }
           chmod 600 /tmp/kubeconfig
 
-          dagger call -m github.com/stuttgart-things/blueprints/configuration@${{ inputs.blueprints-version }} \
+          dagger call -m "github.com/stuttgart-things/blueprints/configuration@${BLUEPRINTS_VERSION}" \
             create-secrets-file \
             --age-key env:SOPS_AGE_KEY \
             --encrypted-data-file "${ENCRYPTED_ENV}" \
@@ -221,16 +226,21 @@ jobs:
 
       - name: Terraform init
         shell: bash
+        env:
+          CLUSTER_NAME: ${{ inputs.cluster-name }}
         run: |
           terraform --version
           terraform -chdir="${TF_DIR}" init -upgrade \
             -backend-config="config_path=/tmp/kubeconfig" \
-            -backend-config="secret_suffix=${{ inputs.cluster-name }}"
+            -backend-config="secret_suffix=${CLUSTER_NAME}"
 
       - name: Terraform ${{ inputs.operation }}
         shell: bash
+        env:
+          CLUSTER_NAME: ${{ inputs.cluster-name }}
+          OPERATION: ${{ inputs.operation }}
         run: |
-          case "${{ inputs.operation }}" in
+          case "${OPERATION}" in
             apply|destroy) APPROVE="-auto-approve" ;;
             *)             APPROVE="" ;;
           esac
@@ -245,7 +255,7 @@ jobs:
           # so it never had this limit; this brings the cli path in line rather
           # than adding a new behaviour.
           TF_VARS=(
-            -var="cluster_name=${{ inputs.cluster-name }}"
+            -var="cluster_name=${CLUSTER_NAME}"
             -var="kubeconfig_path=/tmp/kubeconfig"
             -var="vault_addr=${VAULT_ADDR}"
           )
@@ -258,16 +268,16 @@ jobs:
           MAX_ATTEMPTS=3
           ATTEMPT=1
           until terraform -chdir="${TF_DIR}" \
-                  ${{ inputs.operation }} \
+                  "${OPERATION}" \
                   ${APPROVE} \
                   -compact-warnings \
                   "${TF_VARS[@]}"
           do
             if [[ $ATTEMPT -ge $MAX_ATTEMPTS ]]; then
-              echo "::error::terraform ${{ inputs.operation }} failed after ${MAX_ATTEMPTS} attempts"
+              echo "::error::terraform ${OPERATION} failed after ${MAX_ATTEMPTS} attempts"
               exit 1
             fi
-            echo "::warning::terraform ${{ inputs.operation }} attempt ${ATTEMPT} failed, retrying in 15s..."
+            echo "::warning::terraform ${OPERATION} attempt ${ATTEMPT} failed, retrying in 15s..."
             ATTEMPT=$((ATTEMPT + 1))
             sleep 15
           done
@@ -314,13 +324,15 @@ jobs:
 
       - name: Generate backend_override.tf
         shell: bash
+        env:
+          CLUSTER_NAME: ${{ inputs.cluster-name }}
         run: |
           cat > "${TF_DIR}/backend_override.tf" <<EOF
           terraform {
             backend "kubernetes" {
               namespace     = "kube-system"
               config_path   = "${CONTAINER_KUBECONFIG}"
-              secret_suffix = "${{ inputs.cluster-name }}"
+              secret_suffix = "${CLUSTER_NAME}"
             }
           }
           EOF

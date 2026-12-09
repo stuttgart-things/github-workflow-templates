@@ -110,8 +110,11 @@ jobs:
 
       - name: Resolve artifact ref
         id: ref
+        env:
+          KUSTOMIZE_OCI_REPO: ${{ inputs.kustomize-oci-repo }}
+          TAG: ${{ inputs.tag }}
         run: |
-          REF="${{ inputs.kustomize-oci-repo }}:${{ inputs.tag }}"
+          REF="${KUSTOMIZE_OCI_REPO}:${TAG}"
           echo "artifact-ref=${REF}" >> "$GITHUB_OUTPUT"
 
       # The push itself proves nothing about the artifact's usefulness: a
@@ -174,9 +177,11 @@ jobs:
           done
 
       - name: Summary
+        env:
+          ARTIFACT_REF: ${{ steps.ref.outputs.artifact-ref }}
         run: |
           {
             echo "## Kustomize OCI Push"
             echo ""
-            echo "**Artifact:** \`${{ steps.ref.outputs.artifact-ref }}\`"
+            echo "**Artifact:** \`${ARTIFACT_REF}\`"
           } >> "$GITHUB_STEP_SUMMARY"

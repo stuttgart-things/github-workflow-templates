@@ -89,13 +89,16 @@ jobs:
       - name: Format check (kcl fmt + git diff)
         if: inputs.fmt-check
         continue-on-error: ${{ inputs.continue-on-error }}
+        env:
+          KCL_IMAGE: ${{ inputs.kcl-image }}
+          MODULE_DIR: ${{ inputs.module-dir }}
         run: |
           set -eu
-          echo "==> kcl fmt ${{ inputs.module-dir }}"
-          docker run --rm -v "$PWD":/work -w /work "${{ inputs.kcl-image }}" \
-            kcl fmt "${{ inputs.module-dir }}"
-          if ! git diff --exit-code -- "${{ inputs.module-dir }}"; then
-            echo "::error::kcl fmt produced changes in ${{ inputs.module-dir }} — run 'kcl fmt ${{ inputs.module-dir }}' locally and commit"
+          echo "==> kcl fmt ${MODULE_DIR}"
+          docker run --rm -v "$PWD":/work -w /work "${KCL_IMAGE}" \
+            kcl fmt "${MODULE_DIR}"
+          if ! git diff --exit-code -- "${MODULE_DIR}"; then
+            echo "::error::kcl fmt produced changes in ${MODULE_DIR} — run 'kcl fmt ${MODULE_DIR}' locally and commit"
             exit 1
           fi
           echo "formatting OK"
