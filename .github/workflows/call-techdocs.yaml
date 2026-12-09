@@ -67,9 +67,11 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Install Dagger CLI
+        env:
+          DAGGER_VERSION: ${{ inputs.dagger-version }}
         run: |
           curl -fsSL https://dl.dagger.io/dagger/install.sh \
-            | BIN_DIR=$HOME/.local/bin DAGGER_VERSION="${{ inputs.dagger-version }}" sh
+            | BIN_DIR=$HOME/.local/bin DAGGER_VERSION="${DAGGER_VERSION}" sh
           echo "$HOME/.local/bin" >> "$GITHUB_PATH"
 
       # Which path Backstage will read the docs under. Resolved on PRs too, so

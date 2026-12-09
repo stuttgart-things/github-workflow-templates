@@ -83,11 +83,15 @@ jobs:
           done
 
       - name: Summary
+        env:
+          DRY_RUN: ${{ inputs.dry-run }}
+          PACKAGES: ${{ inputs.packages }}
+          TAG_PATTERN: ${{ inputs.tag-pattern }}
         run: |
           {
             echo "## PR Artifact Cleanup"
             echo ""
-            echo "**Packages:** \`${{ inputs.packages }}\`"
-            echo "**Tag pattern:** \`${{ inputs.tag-pattern }}\`"
-            echo "**Dry run:** \`${{ inputs.dry-run }}\`"
+            echo "**Packages:** \`${PACKAGES}\`"
+            echo "**Tag pattern:** \`${TAG_PATTERN}\`"
+            echo "**Dry run:** \`${DRY_RUN}\`"
           } >> "$GITHUB_STEP_SUMMARY"

@@ -73,10 +73,13 @@ jobs:
         # If the caller passes `values-file` explicitly, use it.
         # Otherwise fall back to `<chart-path>/ci/default-values.yaml`
         # when it exists (chart-testing convention, per issue #233).
+        env:
+          CHART_PATH: ${{ inputs.chart-path }}
+          VALUES_FILE: ${{ inputs.values-file }}
         run: |
           set -eu
-          explicit='${{ inputs.values-file }}'
-          convention="${{ inputs.chart-path }}/ci/default-values.yaml"
+          explicit="${VALUES_FILE}"
+          convention="${CHART_PATH}/ci/default-values.yaml"
           if [ -n "$explicit" ]; then
             echo "file=$explicit" >> "$GITHUB_OUTPUT"
           elif [ -f "$convention" ]; then

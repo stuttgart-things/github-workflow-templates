@@ -95,6 +95,7 @@ jobs:
         id: version-after
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          PREV_VERSION: ${{ steps.version-before.outputs.version }}
         run: |
           # Query remote tags directly to avoid local git cache issues
           # Filter out ^{} dereferenced entries and non-semver tags
@@ -106,7 +107,7 @@ jobs:
           echo "version=$AFTER" >> $GITHUB_OUTPUT
           echo "New latest tag: $AFTER"
 
-          if [ "$AFTER" = "${{ steps.version-before.outputs.version }}" ] || [ "$AFTER" = "none" ]; then
+          if [ "$AFTER" = "${PREV_VERSION}" ] || [ "$AFTER" = "none" ]; then
             echo "No new version released. Skipping remaining steps."
             echo "new_release=false" >> $GITHUB_OUTPUT
           else
@@ -116,13 +117,15 @@ jobs:
 
       - name: Sync to released commit
         if: steps.version-after.outputs.new_release == 'true'
+        env:
+          NEW_VERSION: ${{ steps.version-after.outputs.version }}
         run: |
           # Semantic-release creates a new commit (CHANGELOG) and tag on the remote.
           # Pull the latest so goreleaser sees the correct tagged commit.
           git fetch --tags
           git pull --ff-only || true
           echo "HEAD is now at $(git rev-parse --short HEAD)"
-          echo "Tag ${{ steps.version-after.outputs.version }} points to $(git rev-parse --short ${{ steps.version-after.outputs.version }})"
+          echo "Tag ${NEW_VERSION} points to $(git rev-parse --short "${NEW_VERSION}")"
 
       # semantic-release pushes the changelog commit and the tag, then its
       # notes ref, and only then creates the GitHub release. When GitHub
@@ -223,15 +226,18 @@ jobs:
         if: steps.version-after.outputs.new_release == 'true'
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          KUSTOMIZE_OCI_REPO: ${{ inputs.kustomize-oci-repo }}
+          NEW_VERSION: ${{ steps.version-after.outputs.version }}
+          REPO_NAME: ${{ github.event.repository.name }}
+          TARGET_IMAGE_REPO: ${{ inputs.target-image-repo }}
         run: |
-          VERSION="${{ steps.version-after.outputs.version }}"
+          VERSION="${NEW_VERSION}"
 
           # Get existing release body
           EXISTING_BODY=$(gh release view "$VERSION" --json body --jq '.body')
 
           # Append artifact info and deploy instructions to release body
-          REPO_NAME="${{ github.event.repository.name }}"
-          REPO_FULL="${{ github.repository }}"
+          REPO_FULL="${GITHUB_REPOSITORY}"
 
           gh release edit "$VERSION" --notes "$(cat <<EOF
           ${EXISTING_BODY}
@@ -240,11 +246,11 @@ jobs:
 
           | Artifact | Reference |
           |----------|-----------|
-          | **Image** | \`${{ inputs.target-image-repo }}:${VERSION}\` |
-          | **Kustomize** | \`${{ inputs.kustomize-oci-repo }}:${VERSION}\` |
+          | **Image** | \`${TARGET_IMAGE_REPO}:${VERSION}\` |
+          | **Kustomize** | \`${KUSTOMIZE_OCI_REPO}:${VERSION}\` |
 
           \`\`\`bash
-          docker pull ${{ inputs.target-image-repo }}:${VERSION}
+          docker pull ${TARGET_IMAGE_REPO}:${VERSION}
           \`\`\`
 
           ### Deploy
@@ -252,7 +258,7 @@ jobs:
           **1. Pull kustomize base**
 
           \`\`\`bash
-          oras pull ${{ inputs.kustomize-oci-repo }}:${VERSION} -o /tmp/kustomize-base-${REPO_NAME}
+          oras pull ${KUSTOMIZE_OCI_REPO}:${VERSION} -o /tmp/kustomize-base-${REPO_NAME}
           \`\`\`
 
           **2. Apply to cluster**
@@ -276,16 +282,20 @@ jobs:
 
       - name: Release summary
         if: steps.version-after.outputs.new_release == 'true'
+        env:
+          KUSTOMIZE_OCI_REPO: ${{ inputs.kustomize-oci-repo }}
+          NEW_VERSION: ${{ steps.version-after.outputs.version }}
+          TARGET_IMAGE_REPO: ${{ inputs.target-image-repo }}
         run: |
-          VERSION="${{ steps.version-after.outputs.version }}"
+          VERSION="${NEW_VERSION}"
           echo "## Release $VERSION" >> $GITHUB_STEP_SUMMARY
           echo "" >> $GITHUB_STEP_SUMMARY
           echo "| Step | Details |" >> $GITHUB_STEP_SUMMARY
           echo "|------|---------|" >> $GITHUB_STEP_SUMMARY
           echo "| **Version** | \`$VERSION\` |" >> $GITHUB_STEP_SUMMARY
           echo "| **Binaries** | Published via GoReleaser |" >> $GITHUB_STEP_SUMMARY
-          echo "| **Image** | \`${{ inputs.target-image-repo }}:$VERSION\` |" >> $GITHUB_STEP_SUMMARY
-          echo "| **Kustomize** | \`${{ inputs.kustomize-oci-repo }}:$VERSION\` |" >> $GITHUB_STEP_SUMMARY
+          echo "| **Image** | \`${TARGET_IMAGE_REPO}:$VERSION\` |" >> $GITHUB_STEP_SUMMARY
+          echo "| **Kustomize** | \`${KUSTOMIZE_OCI_REPO}:$VERSION\` |" >> $GITHUB_STEP_SUMMARY
 
       - name: No release summary
         if: steps.version-after.outputs.new_release != 'true'

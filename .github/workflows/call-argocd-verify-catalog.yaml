@@ -53,9 +53,11 @@ jobs:
         id: schemas
         # verify-catalog takes --schema-locations as a repeatable flag.
         # Accept a newline-separated list and expand it into repeated flags.
+        env:
+          SCHEMA_LOCATIONS: ${{ inputs.schema-locations }}
         run: |
           set -eu
-          raw='${{ inputs.schema-locations }}'
+          raw="${SCHEMA_LOCATIONS}"
           args=""
           if [ -n "$raw" ]; then
             while IFS= read -r line; do

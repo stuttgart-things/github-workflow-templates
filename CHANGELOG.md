@@ -10,6 +10,22 @@ Consumers pin `@<sha> # vX.Y.Z`; Renovate proposes the bumps.
   fallback into `ci-scratch-<repo>`) can fail with `DENIED` while GHCR is
   still creating the package; a rerun succeeded. A second failure fails the
   job as before. Inputs, defaults and outputs are unchanged.
+- All templates except `call-ko-build` (patch, hardening): inputs, the
+  GitHub context and step outputs no longer get pasted into `run:` scripts
+  with `${{ }}`; they go through step `env:` and are used as quoted shell
+  variables, as `call-ko-build` does since v1.4.1. A value with quotes, `$`
+  or backticks can no longer run as shell code. Same for the `script:` of
+  `call-git-tag` (tag name now read from `process.env`). Paths and single
+  values that were unquoted before are now quoted. Two boolean switches
+  that only ever expand to fixed flags (`call-terraform-test` `verbose`,
+  `call-validate-terraform` `fmt-check`) stay as expressions. Inputs,
+  defaults and outputs are unchanged. Because values are quoted now, a
+  multi-word value is one argument: `call-terraform-execution` `operation`
+  takes a single word (`apply`/`destroy`), as documented. An empty
+  `build-path` in `call-go-release` still means the current directory.
+  Not covered yet: the composite actions under `actions/` and the `args`
+  of `dagger/dagger-for-github` steps (the action pastes them into its own
+  shell script).
 - `call-dagger-trivy-image-scan` (docs only): the `registry-password`
   description and the README said that the caller's `GITHUB_TOKEN` with
   `packages: read` on the calling job can pull a private ghcr.io package.

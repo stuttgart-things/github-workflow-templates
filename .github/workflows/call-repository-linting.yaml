@@ -193,13 +193,15 @@ jobs:
 
       - name: Display linting results
         if: always()
+        env:
+          OUTPUT_FILE: ${{ inputs.output-file }}
         run: |
-          if [ -f ${{ inputs.output-file }} ]; then
+          if [ -f "${OUTPUT_FILE}" ]; then
             echo "==> Repository Linting Results"
-            cat ${{ inputs.output-file }}
+            cat "${OUTPUT_FILE}"
 
             # Check if there are any findings
-            if [ -s ${{ inputs.output-file }} ]; then
+            if [ -s "${OUTPUT_FILE}" ]; then
               echo ""
               echo "⚠️  Linting findings detected. Please review the output above."
             else
@@ -220,15 +222,17 @@ jobs:
 
       - name: Add results to summary
         if: always()
+        env:
+          OUTPUT_FILE: ${{ inputs.output-file }}
         run: |
           cat >> $GITHUB_STEP_SUMMARY << 'EOF'
           ## 🔍 Repository Linting Results
 
           EOF
 
-          if [ -f ${{ inputs.output-file }} ]; then
+          if [ -f "${OUTPUT_FILE}" ]; then
             echo '```' >> $GITHUB_STEP_SUMMARY
-            cat ${{ inputs.output-file }} >> $GITHUB_STEP_SUMMARY
+            cat "${OUTPUT_FILE}" >> $GITHUB_STEP_SUMMARY
             echo '```' >> $GITHUB_STEP_SUMMARY
           else
             echo '❌ No results file generated' >> $GITHUB_STEP_SUMMARY

@@ -44,9 +44,11 @@ jobs:
           fetch-depth: 0
 
       - name: Check git / tags
+        env:
+          MODULE_NAME: ${{ inputs.module-name }}
         run: |
           ls -lta
-          git config --global --add safe.directory /__w/${{ inputs.module-name }}/${{ inputs.module-name }}
+          git config --global --add safe.directory "/__w/${MODULE_NAME}/${MODULE_NAME}"
           git pull origin main
           git fetch --tags
           git tag

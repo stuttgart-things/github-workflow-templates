@@ -42,8 +42,12 @@ jobs:
           fetch-depth: '0'
 
       - name: Run terraform-docs
+        env:
+          OUTPUT_FILE: ${{ inputs.output-file }}
+          OUTPUT_MODE: ${{ inputs.output-mode }}
+          WORKING_DIR: ${{ inputs.working-dir }}
         run: |
           terraform-docs markdown table \
-            --output-file ${{ inputs.output-file }} \
-            --output-mode ${{ inputs.output-mode }} \
-            ${{ inputs.working-dir }}
+            --output-file "${OUTPUT_FILE}" \
+            --output-mode "${OUTPUT_MODE}" \
+            "${WORKING_DIR}"

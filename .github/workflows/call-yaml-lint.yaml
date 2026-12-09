@@ -38,11 +38,14 @@ jobs:
           fetch-depth: '0'
 
       - name: Run yaml lint
+        env:
+          ARTIFACT_NAME: ${{ inputs.artifact-name }}
+          LINTPROFILE_PATH: ${{ inputs.lintprofile-path }}
         run: |
           ls -lta
-          yamllint . --format github -c ${{ inputs.lintprofile-path }} | tee ./${{ inputs.artifact-name }}.txt
-          echo "Warnings: $(grep -c "Warning" ./${{ inputs.artifact-name }}.txt)"
-          echo "Errors: $(grep -c "Error" ./${{ inputs.artifact-name }}.txt)"
+          yamllint . --format github -c "${LINTPROFILE_PATH}" | tee "./${ARTIFACT_NAME}.txt"
+          echo "Warnings: $(grep -c "Warning" "./${ARTIFACT_NAME}.txt")"
+          echo "Errors: $(grep -c "Error" "./${ARTIFACT_NAME}.txt")"
 
       - name: Upload linting results
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

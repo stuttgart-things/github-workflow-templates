@@ -47,8 +47,10 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Lint golang code
+        env:
+          TIMEOUT_MINUTES: ${{ inputs.timeout-minutes }}
         run: |
-          golangci-lint run --timeout=${{ inputs.timeout-minutes }}
+          golangci-lint run --timeout="${TIMEOUT_MINUTES}"
 
   Test-Go:
     runs-on: ${{ inputs.runs-on }}
@@ -124,11 +126,13 @@ jobs:
           echo "Start Time: $(date +%s)" && echo "start=$(date +%s)" >> $GITHUB_ENV
 
       - name: Build go binary
+        env:
+          MODULE_NAME: ${{ inputs.module-name }}
         run: |
           go mod tidy
           # into bin/: a repo may have a directory named like the module
-          CGO_ENABLED=0 go build -buildvcs=false -o bin/${{ inputs.module-name }}
-          du -sh ./bin/${{ inputs.module-name }}
+          CGO_ENABLED=0 go build -buildvcs=false -o "bin/${MODULE_NAME}"
+          du -sh "./bin/${MODULE_NAME}"
           echo "SEVERITY=SUCCESS" >> $GITHUB_ENV
 
       - name: Set homerun values

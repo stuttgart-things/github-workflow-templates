@@ -38,10 +38,13 @@ jobs:
           fetch-depth: '0'
 
       - name: Install & Run Markdownlint
+        env:
+          ARTIFACT_NAME: ${{ inputs.artifact-name }}
+          LINTPROFILE_PATH: ${{ inputs.lintprofile-path }}
         run: |
           ls -lta
           apk add --update --no-cache ruby-full && gem install mdl --no-document
-          mdl . -s ${{ inputs.lintprofile-path }} | tee ./${{ inputs.artifact-name }}.txt
+          mdl . -s "${LINTPROFILE_PATH}" | tee "./${ARTIFACT_NAME}.txt"
 
       - name: Upload linting results
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
