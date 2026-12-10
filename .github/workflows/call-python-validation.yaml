@@ -60,12 +60,27 @@ jobs:
           # values get through:
           #   CHECK_PLAIN_*    A-Z a-z 0-9 . _ / @ : = , + -
           #   CHECK_PATTERN_*  plain plus { } * ? [ ] (globs, KCL composition
-          #                    parameters, schema URL templates), but no , or ..
-          #                    inside { } (bash would split it into more arguments)
+          #                    parameters, schema URL templates); braces must be
+          #                    balanced, with no , or .. inside them (bash would
+          #                    split the value into more arguments)
           #   CHECK_LINES_*    CHECK_PATTERN_ rule, one value per line
+          # No value may start with - (dagger would read it as a flag, --help
+          # turns the call into a silent success).
+          export LC_ALL=C
           plain='^[A-Za-z0-9._/@:=,+-]*$'
           pattern='^[][A-Za-z0-9._/@:=,+{}*?-]*$'
-          brace_split='\{[^}]*(,|\.\.)'
+          brace_ok() { # balanced braces, no , or .. at any depth > 0
+            local v=$1 d=0 i
+            for ((i = 0; i < ${#v}; i++)); do
+              case "${v:i:1}" in
+                '{') d=$((d + 1)) ;;
+                '}') ((d > 0)) || return 1; d=$((d - 1)) ;;
+                ',') ((d == 0)) || return 1 ;;
+                '.') ((d == 0)) || [[ "${v:i+1:1}" != . ]] || return 1 ;;
+              esac
+            done
+            ((d == 0))
+          }
           failed=0
           while IFS= read -r var; do
             case "$var" in
@@ -83,9 +98,9 @@ jobs:
               values=("${!var}")
             fi
             for value in "${values[@]}"; do
-              if [[ ! "$value" =~ $rule ]] ||
-                 { [[ "$rule" == "$pattern" ]] && [[ "$value" =~ $brace_split ]]; }; then
-                echo "::error::input '${input}' has a character that is not allowed in a value handed to dagger-for-github (allowed: A-Z a-z 0-9 . _ / @ : = , + -$([[ "$rule" == "$pattern" ]] && echo ' { } * ? [ ], no , or .. inside { }'))"
+              if [[ ! "$value" =~ $rule ]] || [[ "$value" == -* ]] ||
+                 { [[ "$rule" == "$pattern" ]] && ! brace_ok "$value"; }; then
+                echo "::error::input '${input}' has a value that is not allowed to reach dagger-for-github (allowed: A-Z a-z 0-9 . _ / @ : = , + -$([[ "$rule" == "$pattern" ]] && echo ' { } * ? [ ], balanced braces without , or .. inside'); must not start with -)"
                 failed=1
               fi
             done
@@ -127,12 +142,27 @@ jobs:
           # values get through:
           #   CHECK_PLAIN_*    A-Z a-z 0-9 . _ / @ : = , + -
           #   CHECK_PATTERN_*  plain plus { } * ? [ ] (globs, KCL composition
-          #                    parameters, schema URL templates), but no , or ..
-          #                    inside { } (bash would split it into more arguments)
+          #                    parameters, schema URL templates); braces must be
+          #                    balanced, with no , or .. inside them (bash would
+          #                    split the value into more arguments)
           #   CHECK_LINES_*    CHECK_PATTERN_ rule, one value per line
+          # No value may start with - (dagger would read it as a flag, --help
+          # turns the call into a silent success).
+          export LC_ALL=C
           plain='^[A-Za-z0-9._/@:=,+-]*$'
           pattern='^[][A-Za-z0-9._/@:=,+{}*?-]*$'
-          brace_split='\{[^}]*(,|\.\.)'
+          brace_ok() { # balanced braces, no , or .. at any depth > 0
+            local v=$1 d=0 i
+            for ((i = 0; i < ${#v}; i++)); do
+              case "${v:i:1}" in
+                '{') d=$((d + 1)) ;;
+                '}') ((d > 0)) || return 1; d=$((d - 1)) ;;
+                ',') ((d == 0)) || return 1 ;;
+                '.') ((d == 0)) || [[ "${v:i+1:1}" != . ]] || return 1 ;;
+              esac
+            done
+            ((d == 0))
+          }
           failed=0
           while IFS= read -r var; do
             case "$var" in
@@ -150,9 +180,9 @@ jobs:
               values=("${!var}")
             fi
             for value in "${values[@]}"; do
-              if [[ ! "$value" =~ $rule ]] ||
-                 { [[ "$rule" == "$pattern" ]] && [[ "$value" =~ $brace_split ]]; }; then
-                echo "::error::input '${input}' has a character that is not allowed in a value handed to dagger-for-github (allowed: A-Z a-z 0-9 . _ / @ : = , + -$([[ "$rule" == "$pattern" ]] && echo ' { } * ? [ ], no , or .. inside { }'))"
+              if [[ ! "$value" =~ $rule ]] || [[ "$value" == -* ]] ||
+                 { [[ "$rule" == "$pattern" ]] && ! brace_ok "$value"; }; then
+                echo "::error::input '${input}' has a value that is not allowed to reach dagger-for-github (allowed: A-Z a-z 0-9 . _ / @ : = , + -$([[ "$rule" == "$pattern" ]] && echo ' { } * ? [ ], balanced braces without , or .. inside'); must not start with -)"
                 failed=1
               fi
             done
@@ -193,12 +223,27 @@ jobs:
           # values get through:
           #   CHECK_PLAIN_*    A-Z a-z 0-9 . _ / @ : = , + -
           #   CHECK_PATTERN_*  plain plus { } * ? [ ] (globs, KCL composition
-          #                    parameters, schema URL templates), but no , or ..
-          #                    inside { } (bash would split it into more arguments)
+          #                    parameters, schema URL templates); braces must be
+          #                    balanced, with no , or .. inside them (bash would
+          #                    split the value into more arguments)
           #   CHECK_LINES_*    CHECK_PATTERN_ rule, one value per line
+          # No value may start with - (dagger would read it as a flag, --help
+          # turns the call into a silent success).
+          export LC_ALL=C
           plain='^[A-Za-z0-9._/@:=,+-]*$'
           pattern='^[][A-Za-z0-9._/@:=,+{}*?-]*$'
-          brace_split='\{[^}]*(,|\.\.)'
+          brace_ok() { # balanced braces, no , or .. at any depth > 0
+            local v=$1 d=0 i
+            for ((i = 0; i < ${#v}; i++)); do
+              case "${v:i:1}" in
+                '{') d=$((d + 1)) ;;
+                '}') ((d > 0)) || return 1; d=$((d - 1)) ;;
+                ',') ((d == 0)) || return 1 ;;
+                '.') ((d == 0)) || [[ "${v:i+1:1}" != . ]] || return 1 ;;
+              esac
+            done
+            ((d == 0))
+          }
           failed=0
           while IFS= read -r var; do
             case "$var" in
@@ -216,9 +261,9 @@ jobs:
               values=("${!var}")
             fi
             for value in "${values[@]}"; do
-              if [[ ! "$value" =~ $rule ]] ||
-                 { [[ "$rule" == "$pattern" ]] && [[ "$value" =~ $brace_split ]]; }; then
-                echo "::error::input '${input}' has a character that is not allowed in a value handed to dagger-for-github (allowed: A-Z a-z 0-9 . _ / @ : = , + -$([[ "$rule" == "$pattern" ]] && echo ' { } * ? [ ], no , or .. inside { }'))"
+              if [[ ! "$value" =~ $rule ]] || [[ "$value" == -* ]] ||
+                 { [[ "$rule" == "$pattern" ]] && ! brace_ok "$value"; }; then
+                echo "::error::input '${input}' has a value that is not allowed to reach dagger-for-github (allowed: A-Z a-z 0-9 . _ / @ : = , + -$([[ "$rule" == "$pattern" ]] && echo ' { } * ? [ ], balanced braces without , or .. inside'); must not start with -)"
                 failed=1
               fi
             done
@@ -258,12 +303,27 @@ jobs:
           # values get through:
           #   CHECK_PLAIN_*    A-Z a-z 0-9 . _ / @ : = , + -
           #   CHECK_PATTERN_*  plain plus { } * ? [ ] (globs, KCL composition
-          #                    parameters, schema URL templates), but no , or ..
-          #                    inside { } (bash would split it into more arguments)
+          #                    parameters, schema URL templates); braces must be
+          #                    balanced, with no , or .. inside them (bash would
+          #                    split the value into more arguments)
           #   CHECK_LINES_*    CHECK_PATTERN_ rule, one value per line
+          # No value may start with - (dagger would read it as a flag, --help
+          # turns the call into a silent success).
+          export LC_ALL=C
           plain='^[A-Za-z0-9._/@:=,+-]*$'
           pattern='^[][A-Za-z0-9._/@:=,+{}*?-]*$'
-          brace_split='\{[^}]*(,|\.\.)'
+          brace_ok() { # balanced braces, no , or .. at any depth > 0
+            local v=$1 d=0 i
+            for ((i = 0; i < ${#v}; i++)); do
+              case "${v:i:1}" in
+                '{') d=$((d + 1)) ;;
+                '}') ((d > 0)) || return 1; d=$((d - 1)) ;;
+                ',') ((d == 0)) || return 1 ;;
+                '.') ((d == 0)) || [[ "${v:i+1:1}" != . ]] || return 1 ;;
+              esac
+            done
+            ((d == 0))
+          }
           failed=0
           while IFS= read -r var; do
             case "$var" in
@@ -281,9 +341,9 @@ jobs:
               values=("${!var}")
             fi
             for value in "${values[@]}"; do
-              if [[ ! "$value" =~ $rule ]] ||
-                 { [[ "$rule" == "$pattern" ]] && [[ "$value" =~ $brace_split ]]; }; then
-                echo "::error::input '${input}' has a character that is not allowed in a value handed to dagger-for-github (allowed: A-Z a-z 0-9 . _ / @ : = , + -$([[ "$rule" == "$pattern" ]] && echo ' { } * ? [ ], no , or .. inside { }'))"
+              if [[ ! "$value" =~ $rule ]] || [[ "$value" == -* ]] ||
+                 { [[ "$rule" == "$pattern" ]] && ! brace_ok "$value"; }; then
+                echo "::error::input '${input}' has a value that is not allowed to reach dagger-for-github (allowed: A-Z a-z 0-9 . _ / @ : = , + -$([[ "$rule" == "$pattern" ]] && echo ' { } * ? [ ], balanced braces without , or .. inside'); must not start with -)"
                 failed=1
               fi
             done
