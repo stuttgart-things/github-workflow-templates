@@ -38,6 +38,68 @@ jobs:
     runs-on: ${{ inputs.runs-on }}
     continue-on-error: ${{ inputs.continue-on-error }}
     steps:
+      - name: Validate inputs handed to dagger-for-github
+        shell: bash
+        env:
+          CHECK_PLAIN_DAGGER_MODULE: ${{ inputs.dagger-module }}
+          CHECK_PLAIN_DAGGER_VERSION: ${{ inputs.dagger-version }}
+          CHECK_PLAIN_SECURE_GO_VERSION: ${{ inputs.secure-go-version }}
+          CHECK_PLAIN_WORKING_DIRECTORY: ${{ inputs.working-directory }}
+        run: |
+          # dagger/dagger-for-github pastes args, call and version into its own
+          # bash script text, unquoted. A quote, $( ), backtick, ;, |, &, <, >, \
+          # or a newline in any of these values would run as shell on the runner,
+          # a space would split the value into more dagger arguments. Only plain
+          # values get through:
+          #   CHECK_PLAIN_*    A-Z a-z 0-9 . _ / @ : = , + -
+          #   CHECK_PATTERN_*  plain plus { } * ? [ ] (globs, KCL composition
+          #                    parameters, schema URL templates); braces must be
+          #                    balanced, with no , or .. inside them (bash would
+          #                    split the value into more arguments)
+          #   CHECK_LINES_*    CHECK_PATTERN_ rule, one value per line
+          # No value may start with - (dagger would read it as a flag, --help
+          # turns the call into a silent success).
+          export LC_ALL=C
+          plain='^[A-Za-z0-9._/@:=,+-]*$'
+          pattern='^[][A-Za-z0-9._/@:=,+{}*?-]*$'
+          brace_ok() { # balanced braces, no , or .. at any depth > 0
+            local v=$1 d=0 i
+            for ((i = 0; i < ${#v}; i++)); do
+              case "${v:i:1}" in
+                '{') d=$((d + 1)) ;;
+                '}') ((d > 0)) || return 1; d=$((d - 1)) ;;
+                ',') ((d == 0)) || return 1 ;;
+                '.') ((d == 0)) || [[ "${v:i+1:1}" != . ]] || return 1 ;;
+              esac
+            done
+            ((d == 0))
+          }
+          failed=0
+          while IFS= read -r var; do
+            case "$var" in
+              CHECK_PLAIN_*) prefix=CHECK_PLAIN_ rule=$plain ;;
+              CHECK_PATTERN_*) prefix=CHECK_PATTERN_ rule=$pattern ;;
+              CHECK_LINES_*) prefix=CHECK_LINES_ rule=$pattern ;;
+              *) continue ;;
+            esac
+            input=${var#"$prefix"}
+            input=${input,,}
+            input=${input//_/-}
+            if [[ "$prefix" == CHECK_LINES_ ]]; then
+              mapfile -t values <<< "${!var}"
+            else
+              values=("${!var}")
+            fi
+            for value in "${values[@]}"; do
+              if [[ ! "$value" =~ $rule ]] || [[ "$value" == -* ]] ||
+                 { [[ "$rule" == "$pattern" ]] && ! brace_ok "$value"; }; then
+                echo "::error::input '${input}' has a value that is not allowed to reach dagger-for-github (allowed: A-Z a-z 0-9 . _ / @ : = , + -$([[ "$rule" == "$pattern" ]] && echo ' { } * ? [ ], balanced braces without , or .. inside'); must not start with -)"
+                failed=1
+              fi
+            done
+          done < <(compgen -e)
+          exit "$failed"
+
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
