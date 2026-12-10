@@ -5,6 +5,18 @@ Consumers pin `@<sha> # vX.Y.Z`; Renovate proposes the bumps.
 
 ## Unreleased
 
+- `call-terraform-execution` (patch): the "Send Message To Homerun" step
+  used `if: always() && ${{ inputs.send-to-homerun }}`. Mixing a bare
+  expression with `${{ }}` turns the condition into a string template
+  (e.g. `"always() && false"`), which is non-empty and therefore always
+  true, so the step ran even with `send-to-homerun: false`. The condition
+  is now `always() && inputs.send-to-homerun`. Its message also read
+  `github.event.head_ref || github.event.ref_name`, which are not event
+  payload fields and were always empty; it now uses
+  `github.head_ref || github.ref_name`. Behaviour change: callers with
+  `send-to-homerun: false` no longer get a homerun message, and `BRANCH:`
+  in the message is now filled. Inputs, defaults and outputs are unchanged.
+
 ## v1.4.2 (2026-12-09)
 
 - `call-ko-build` (patch): the push to `fallback-registry` is retried once
