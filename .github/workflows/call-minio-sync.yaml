@@ -1,4 +1,8 @@
 ---
+# DEPRECATED: this template has no active callers and is no longer maintained.
+# Its default image is no longer published. It is kept only so existing pinned
+# references keep resolving; do not use it for new workflows. For publishing
+# docs to S3/MinIO see the techdocs template in the README.
 name: Call Minio Sync
 on:
   workflow_call:
@@ -31,6 +35,26 @@ on:
         required: false
         type: string
         default: eu.gcr.io/stuttgart-things/sthings-mc-rclone:2024-05-14
+      endpoint:
+        description: S3 endpoint URL for the rclone sync step (action sync). The sync step is skipped when empty.
+        required: false
+        type: string
+        default: ""
+      folder:
+        description: Local folder to upload; also used as the prefix in the bucket (action sync). The sync step is skipped when empty.
+        required: false
+        type: string
+        default: ""
+      s3-alias:
+        description: rclone remote name used for the S3 endpoint (action sync).
+        required: false
+        type: string
+        default: s3
+      site-name:
+        description: Sub-path below the folder prefix in the bucket that is cleaned and replaced (action sync). The sync step is skipped when empty.
+        required: false
+        type: string
+        default: ""
 
 jobs:
   Upload-Content-To-S3:
@@ -77,7 +101,9 @@ jobs:
           done
 
       - name: Sync files to s3 Bucket
-        if: ${{ inputs.action == 'sync' }}
+        # Skip unless endpoint, folder and site-name are set: an empty folder or
+        # site-name would make the rclone delete below clean a broader prefix.
+        if: ${{ inputs.action == 'sync' && inputs.endpoint != '' && inputs.folder != '' && inputs.site-name != '' }}
         env:
           BUCKET: ${{ inputs.bucket }}
           ENDPOINT: ${{ inputs.endpoint }}
