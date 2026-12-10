@@ -42,6 +42,54 @@ jobs:
     runs-on: ${{ inputs.runs-on }}
 
     steps:
+      - name: Validate inputs handed to dagger-for-github
+        shell: bash
+        env:
+          CHECK_PLAIN_CRANE_MODULE_VERSION: ${{ inputs.crane-module-version }}
+          CHECK_PLAIN_PLATFORM: ${{ inputs.platform }}
+          CHECK_PLAIN_SOURCE_IMAGE: ${{ inputs.source-image }}
+          CHECK_PLAIN_TARGET_IMAGE: ${{ inputs.target-image }}
+          CHECK_PLAIN_TARGET_REGISTRY: ${{ inputs.target-registry }}
+        run: |
+          # dagger/dagger-for-github pastes args, call and version into its own
+          # bash script text, unquoted. A quote, $( ), backtick, ;, |, &, <, >, \
+          # or a newline in any of these values would run as shell on the runner,
+          # a space would split the value into more dagger arguments. Only plain
+          # values get through:
+          #   CHECK_PLAIN_*    A-Z a-z 0-9 . _ / @ : = , + -
+          #   CHECK_PATTERN_*  plain plus { } * ? [ ] (globs, KCL composition
+          #                    parameters, schema URL templates), but no , or ..
+          #                    inside { } (bash would split it into more arguments)
+          #   CHECK_LINES_*    CHECK_PATTERN_ rule, one value per line
+          plain='^[A-Za-z0-9._/@:=,+-]*$'
+          pattern='^[][A-Za-z0-9._/@:=,+{}*?-]*$'
+          brace_split='\{[^}]*(,|\.\.)'
+          failed=0
+          while IFS= read -r var; do
+            case "$var" in
+              CHECK_PLAIN_*) prefix=CHECK_PLAIN_ rule=$plain ;;
+              CHECK_PATTERN_*) prefix=CHECK_PATTERN_ rule=$pattern ;;
+              CHECK_LINES_*) prefix=CHECK_LINES_ rule=$pattern ;;
+              *) continue ;;
+            esac
+            input=${var#"$prefix"}
+            input=${input,,}
+            input=${input//_/-}
+            if [[ "$prefix" == CHECK_LINES_ ]]; then
+              mapfile -t values <<< "${!var}"
+            else
+              values=("${!var}")
+            fi
+            for value in "${values[@]}"; do
+              if [[ ! "$value" =~ $rule ]] ||
+                 { [[ "$rule" == "$pattern" ]] && [[ "$value" =~ $brace_split ]]; }; then
+                echo "::error::input '${input}' has a character that is not allowed in a value handed to dagger-for-github (allowed: A-Z a-z 0-9 . _ / @ : = , + -$([[ "$rule" == "$pattern" ]] && echo ' { } * ? [ ], no , or .. inside { }'))"
+                failed=1
+              fi
+            done
+          done < <(compgen -e)
+          exit "$failed"
+
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
