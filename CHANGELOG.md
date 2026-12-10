@@ -5,6 +5,37 @@ Consumers pin `@<sha> # vX.Y.Z`; Renovate proposes the bumps.
 
 ## Unreleased
 
+## v1.4.4 (2026-12-10)
+
+- `call-golang-validation`, `call-terraform-execution` (patch): new
+  optional input `homerun-url` (default `""`). The "Send Message To
+  Homerun" steps use this input and fall back to the caller's
+  configuration variable `HOMERUN_URL` (repository or organization level);
+  in a reusable workflow `vars` resolves the caller's variables, so an
+  organization variable must be visible to the calling repository (e.g.
+  visibility "all"). With both empty the step is skipped and does not
+  fail. The commented-out homerun block in `call-ansible-collection` uses
+  `vars.HOMERUN_URL` too. Behaviour change: callers that set neither the
+  input nor the variable no longer send homerun messages (before, the
+  endpoint was hard-coded). This is a patch because the organization
+  variable is set, so existing callers in the organization keep sending
+  without changes; callers outside the organization must set the variable
+  or the input. The README examples (homerun action, techdocs) and the
+  `hostname-domain` description in `call-comment-preview-url` now use
+  `example.com` placeholders. Other inputs, defaults and outputs are
+  unchanged.
+- `call-golang-validation`, `call-terraform-execution` (patch): the
+  `COMMIT:` text of the homerun messages (and of the commented-out block in
+  `call-ansible-collection`) used `github.event.head_commit.message`,
+  which only exists on `push`, so it was empty on `pull_request` and
+  `workflow_dispatch` runs. It now falls back to the PR title, then to the
+  commit sha. `push` messages are unchanged.
+- `call-terraform-execution` (patch, deprecated output): the output
+  `tf-output` pointed at a step that no longer exists (only in a
+  commented-out block) and was always empty. It is now explicitly empty
+  and marked deprecated; it is kept for compatibility and will be removed
+  in a future major release. The dangling job output is removed.
+
 ## v1.4.3 (2026-12-10)
 
 Covers the gaps named under "Not covered yet" in v1.4.2: the composite
