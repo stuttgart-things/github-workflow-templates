@@ -61,24 +61,38 @@ runs:
         DATE=$(date -u +"%Y-%m-%dT%H:%M:%SZ")
         GH_WF_URL="https://github.com/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}"
 
-        # Build the body with jq so quotes, newlines and $(...) in any field
-        # stay literal and the JSON stays valid.
-        BODY=$(jq -n \
-          --arg title "$MSG_TITLE" \
-          --arg message "$MSG_MESSAGE" \
-          --arg severity "$MSG_SEVERITY" \
-          --arg author "${GITHUB_ACTOR:-}" \
-          --arg timestamp "$DATE" \
-          --arg system "$MSG_SYSTEM" \
-          --arg tags "$MSG_TAGS" \
-          --arg assigneeaddress "$MSG_ASSIGNEE_ADDRESS" \
-          --arg assigneename "$MSG_ASSIGNEE_NAME" \
-          --arg artifacts "$MSG_ARTIFACTS" \
-          --arg url "$GH_WF_URL" \
-          '{title: $title, message: $message, severity: $severity, author: $author,
-            timestamp: $timestamp, system: $system, tags: $tags,
-            assigneeaddress: $assigneeaddress, assigneename: $assigneename,
-            artifacts: $artifacts, url: $url}')
+        # Build the body in pure bash (no jq/python in every job container).
+        # Values are JSON-escaped and passed to printf as arguments, so
+        # quotes, newlines and $(...) in any field stay literal.
+        json_escape() {
+          local s=$1 c i
+          s=${s//\\/\\\\}
+          s=${s//\"/\\\"}
+          s=${s//$'\n'/\\n}
+          s=${s//$'\r'/\\r}
+          s=${s//$'\t'/\\t}
+          for i in {1..31}; do
+            # shellcheck disable=SC2059 # octal escape is meant as format
+            printf -v c "\\$(printf '%03o' "$i")"
+            if [[ $s == *"$c"* ]]; then
+              s=${s//"$c"/$(printf '\\u%04x' "$i")}
+            fi
+          done
+          printf '%s' "$s"
+        }
+
+        BODY=$(printf '{"title":"%s","message":"%s","severity":"%s","author":"%s","timestamp":"%s","system":"%s","tags":"%s","assigneeaddress":"%s","assigneename":"%s","artifacts":"%s","url":"%s"}' \
+          "$(json_escape "$MSG_TITLE")" \
+          "$(json_escape "$MSG_MESSAGE")" \
+          "$(json_escape "$MSG_SEVERITY")" \
+          "$(json_escape "${GITHUB_ACTOR:-}")" \
+          "$(json_escape "$DATE")" \
+          "$(json_escape "$MSG_SYSTEM")" \
+          "$(json_escape "$MSG_TAGS")" \
+          "$(json_escape "$MSG_ASSIGNEE_ADDRESS")" \
+          "$(json_escape "$MSG_ASSIGNEE_NAME")" \
+          "$(json_escape "$MSG_ARTIFACTS")" \
+          "$(json_escape "$GH_WF_URL")")
 
         curl -k -X POST "$HOMERUN_URL" \
             -H "Content-Type: application/json" \
