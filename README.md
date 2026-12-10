@@ -424,6 +424,15 @@ jobs:
 
 </details>
 
+<details><summary>MINIO SYNC (DEPRECATED)</summary>
+
+`call-minio-sync.yaml` is deprecated: it has no active callers and its default
+image is no longer published. It is kept so existing pinned references keep
+resolving, but it is not maintained. Do not use it for new workflows; to publish
+docs to S3/MinIO use the TECHDOCS template above.
+
+</details>
+
 ## ACTIONS
 
 <details><summary>SEND MESSAGE TO HOMERUN</summary>
