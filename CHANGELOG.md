@@ -5,6 +5,58 @@ Consumers pin `@<sha> # vX.Y.Z`; Renovate proposes the bumps.
 
 ## Unreleased
 
+## v1.4.3 (2026-12-10)
+
+Covers the gaps named under "Not covered yet" in v1.4.2: the composite
+actions under `actions/` and the `dagger/dagger-for-github` steps.
+
+- `actions/send-homerun-message`, `actions/validate-artifacts` (patch,
+  hardening): inputs no longer get pasted into `run:` scripts with `${{ }}`;
+  they go through step `env:`. `send-homerun-message` builds the JSON body
+  in plain bash (quotes, backslashes and control characters are escaped),
+  so it needs no `jq` and also works in job containers without it; field
+  names and order and the HTTP request are unchanged. `validate-artifacts`
+  passes the registry token to `crane auth login --password-stdin` without
+  a trailing newline. Behaviour change: shell variables in inputs, e.g.
+  `"${GITHUB_ACTOR}"` or `"${MY_VAR}"` in `with:`, are no longer expanded
+  (that expansion also ran `$(...)`); they arrive literally. Use expressions
+  instead: `${{ github.actor }}`, `${{ github.repository }}`,
+  `${{ env.MY_VAR }}`. This is a patch because no known caller passes
+  shell variables in these inputs (the in-repo callers are switched, see
+  below). Input names and defaults are unchanged.
+- `call-golang-validation`, `call-terraform-execution` (patch): their
+  "Send Message To Homerun" steps (and the commented-out one in
+  `call-ansible-collection`) now pass `${{ env.* }}` / `${{ github.* }}`
+  expressions instead of shell variables, and pin `send-homerun-message`
+  to the fixed action above. The README example uses the same pin. The
+  messages carry the same values as before. Inputs, defaults and outputs
+  are unchanged.
+- 24 templates that use `dagger/dagger-for-github` (patch, hardening):
+  the action pastes `args`, `call`, `module` and `version` unquoted into
+  its own shell script. A new step "Validate inputs handed to
+  dagger-for-github" runs before checkout in every job that uses it (in
+  `call-terraform-vault` as part of the `Validate-Inputs` job that the
+  dagger jobs `needs:`); it checks each caller input ending up there and
+  fails the job with `::error::input '<name>'`. Allowed: letters, digits and `. _ / @ : = , + -`;
+  inputs that take patterns or URL templates (e.g. `glob`,
+  `schema-locations`, `composition-parameters`, `helmfile-ref`) also allow
+  `{ } * ? [ ]`, with balanced braces and no `,` or `..` inside braces.
+  No value may start with `-`. A rejected value fails the job, also in
+  `call-kcl-validate` despite its step-level `continue-on-error`.
+  Remaining caveat: `* ? [ ]` in the pattern inputs can still expand
+  against files in the checkout into several arguments (this cannot run a
+  command). Behaviour change: values with spaces, quotes or other shell
+  characters that were accepted before now fail the job. This is a patch
+  because no known caller or default passes such a value. Input names,
+  defaults and outputs are unchanged.
+- `call-minio-sync` (patch, deprecated): the four inputs its sync step
+  used but never declared (`endpoint`, `folder`, `s3-alias` default `s3`,
+  `site-name`) are now declared. The sync step is skipped unless
+  `endpoint`, `folder` and `site-name` are set; before, an empty `folder`
+  or `site-name` made the `rclone delete` clean a broader prefix in the
+  bucket. The template is deprecated (no active callers, default image can
+  no longer be pulled anonymously) and kept only so pinned references keep resolving;
+  the README points to the techdocs template instead.
 - `call-terraform-execution` (patch): the "Send Message To Homerun" step
   used `if: always() && ${{ inputs.send-to-homerun }}`. Mixing a bare
   expression with `${{ }}` turns the condition into a string template
