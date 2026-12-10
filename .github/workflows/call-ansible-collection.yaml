@@ -174,10 +174,10 @@ jobs:
           path: ${{ env.COLLECTION_PACKAGE_PATH }}
 
      # - name: Send Message To Homerun
-     #   if: always()
+     #   if: always() && vars.HOMERUN_URL != ''
      #   uses: stuttgart-things/github-workflow-templates/actions/send-homerun-message@e56df20a75b65628f655a3e1dbe309689094505a # main
      #   with:
-     #     url: "https://homerun.homerun-dev.sthings-vsphere.labul.sva.de/generic"
+     #     url: ${{ vars.HOMERUN_URL }}
      #     secretToken: "${{ secrets.HOMERUN_TOKEN }}"
      #     title: "[ANSIBLE][COLLECTION] ${{ env.COLLECTION_PACKAGE_NAME }} build"
      #     message: "COMMIT: ${{ github.event.head_commit.message }} BRANCH: ${{ github.head_ref || github.ref_name }} REPO: https://github.com/${{ github.repository }}"
