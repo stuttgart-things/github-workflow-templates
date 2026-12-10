@@ -38,8 +38,8 @@ on:
         required: false
     outputs:
       tf-output:
-        description: terraform output
-        value: ${{ jobs.Execute-Terraform.outputs.tf-output }}
+        description: "Deprecated: always empty, no longer populated. Kept for compatibility and will be removed in a future major release."
+        value: ${{ '' }}
       dir-exists:
         description: dir exists
         value: ${{ jobs.Check-Directory.outputs.dir_exists }}
@@ -71,8 +71,6 @@ jobs:
   Execute-Terraform:
     needs: Check-Directory
     if: ${{ needs.Check-Directory.outputs.dir_exists == 'true' }}
-    outputs:
-      tf-output: ${{ steps.tf_output.outputs.TF_OUTPUT }}
     runs-on: ${{ inputs.runs-on }}
     container:
       image: ${{ inputs.working-image }}
@@ -165,7 +163,7 @@ jobs:
           url: "https://homerun.homerun-dev.sthings-vsphere.labul.sva.de/generic"
           secretToken: "${{ secrets.HOMERUN_TOKEN }}"
           title: "[TERRAFORM][${{ inputs.operation }}]-${{ inputs.folder }}-${{ env.STATUS }}"
-          message: "COMMIT: ${{ github.event.head_commit.message }} BRANCH: ${{ github.head_ref || github.ref_name }} FOLDER: ${{ inputs.folder }} EXECUTION-TIME: ${{ env.EXECUTION_TIME }}s REPO: https://github.com/${{ github.repository }}"
+          message: "COMMIT: ${{ github.event.head_commit.message || github.event.pull_request.title || github.sha }} BRANCH: ${{ github.head_ref || github.ref_name }} FOLDER: ${{ inputs.folder }} EXECUTION-TIME: ${{ env.EXECUTION_TIME }}s REPO: https://github.com/${{ github.repository }}"
           severity: "${{ env.SEVERITY }}"
           artifacts: "${{ inputs.folder }}"
           tags: "github,${{ inputs.folder }},terraform,${{ inputs.operation }}"

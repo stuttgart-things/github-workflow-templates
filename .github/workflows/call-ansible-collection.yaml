@@ -180,7 +180,7 @@ jobs:
      #     url: "https://homerun.homerun-dev.sthings-vsphere.labul.sva.de/generic"
      #     secretToken: "${{ secrets.HOMERUN_TOKEN }}"
      #     title: "[ANSIBLE][COLLECTION] ${{ env.COLLECTION_PACKAGE_NAME }} build"
-     #     message: "COMMIT: ${{ github.event.head_commit.message }} BRANCH: ${{ github.head_ref || github.ref_name }} REPO: https://github.com/${{ github.repository }}"
+     #     message: "COMMIT: ${{ github.event.head_commit.message || github.event.pull_request.title || github.sha }} BRANCH: ${{ github.head_ref || github.ref_name }} REPO: https://github.com/${{ github.repository }}"
      #     severity: "INFO"
      #     artifacts: "${{ env.COLLECTION_PACKAGE_NAME }}"
      #     tags: "github,ansible,collection"
