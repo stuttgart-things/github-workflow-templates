@@ -44,26 +44,43 @@ runs:
   steps:
     - name: Run Curl
       shell: bash
+      env:
+        HOMERUN_URL: ${{ inputs.url }}
+        HOMERUN_TOKEN: ${{ inputs.secretToken }}
+        MSG_TITLE: ${{ inputs.title }}
+        MSG_MESSAGE: ${{ inputs.message }}
+        MSG_SEVERITY: ${{ inputs.severity }}
+        MSG_SYSTEM: ${{ inputs.system }}
+        MSG_TAGS: ${{ inputs.tags }}
+        MSG_ASSIGNEE_ADDRESS: ${{ inputs.assigneeAddress }}
+        MSG_ASSIGNEE_NAME: ${{ inputs.assigneeName }}
+        MSG_ARTIFACTS: ${{ inputs.artifacts }}
       run: |
+        set -euo pipefail
+
         DATE=$(date -u +"%Y-%m-%dT%H:%M:%SZ")
         GH_WF_URL="https://github.com/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}"
 
-        curl -k -X POST "${{ inputs.url }}" \
+        # Build the body with jq so quotes, newlines and $(...) in any field
+        # stay literal and the JSON stays valid.
+        BODY=$(jq -n \
+          --arg title "$MSG_TITLE" \
+          --arg message "$MSG_MESSAGE" \
+          --arg severity "$MSG_SEVERITY" \
+          --arg author "${GITHUB_ACTOR:-}" \
+          --arg timestamp "$DATE" \
+          --arg system "$MSG_SYSTEM" \
+          --arg tags "$MSG_TAGS" \
+          --arg assigneeaddress "$MSG_ASSIGNEE_ADDRESS" \
+          --arg assigneename "$MSG_ASSIGNEE_NAME" \
+          --arg artifacts "$MSG_ARTIFACTS" \
+          --arg url "$GH_WF_URL" \
+          '{title: $title, message: $message, severity: $severity, author: $author,
+            timestamp: $timestamp, system: $system, tags: $tags,
+            assigneeaddress: $assigneeaddress, assigneename: $assigneename,
+            artifacts: $artifacts, url: $url}')
+
+        curl -k -X POST "$HOMERUN_URL" \
             -H "Content-Type: application/json" \
-            -H "X-Auth-Token: ${{ inputs.secretToken }}" \
-            -d "$(cat <<EOF
-        {
-          "title": "${{ inputs.title }}",
-          "message": "${{ inputs.message }}",
-          "severity": "${{ inputs.severity }}",
-          "author": "${GITHUB_ACTOR}",
-          "timestamp": "${DATE}",
-          "system": "${{ inputs.system }}",
-          "tags": "${{ inputs.tags }}",
-          "assigneeaddress": "${{ inputs.assigneeAddress }}",
-          "assigneename": "${{ inputs.assigneeName }}",
-          "artifacts": "${{ inputs.artifacts }}",
-          "url": "${GH_WF_URL}"
-        }
-        EOF
-        )"
+            -H "X-Auth-Token: $HOMERUN_TOKEN" \
+            -d "$BODY"
