@@ -443,7 +443,7 @@ jobs:
     runs-on: ghr-stuttgart-things-skyami-cicd
     steps:
       - name: Send Message To Homerun
-        uses: stuttgart-things/github-workflow-templates/actions/send-homerun-message@01c34611db706595196ee0ab5e851f8f29f55390 # v1.0.0
+        uses: stuttgart-things/github-workflow-templates/actions/send-homerun-message@e56df20a75b65628f655a3e1dbe309689094505a # main
         with:
           url: "https://homerun.homerun-dev.sthings-vsphere.labul.sva.de/generic"
           secretToken: "${{ secrets.HOMERUN_TOKEN }}" # Pass the secret
