@@ -90,8 +90,15 @@ jobs:
       golang-version: "1.27.3"
       accept-linterrors: true
       accept-failedtests: false
+      # homerun-url: https://homerun.example.com/generic  # optional, see below
     secrets: inherit
 ```
+
+The test and build jobs send a homerun message when the caller provides a
+`HOMERUN_TOKEN` secret **and** a homerun URL. The URL comes from the optional
+`homerun-url` input or, when that is empty, from the caller's `HOMERUN_URL`
+configuration variable (repository or organization level). With neither set,
+no homerun message is sent.
 
 </details>
 
@@ -415,7 +422,7 @@ jobs:
     uses: stuttgart-things/github-workflow-templates/.github/workflows/call-techdocs.yaml@01c34611db706595196ee0ab5e851f8f29f55390 # v1.0.0
     with:
       publish: ${{ github.event_name == 'push' }}
-      endpoint: https://minio.sthings-platform.4sthings.tiab.ssc.sva.de
+      endpoint: https://minio.example.com
       ca-cert: ${{ vars.TECHDOCS_CA_CERT }}   # PEM, only for a private CA
     secrets:
       TECHDOCS_S3_ACCESS_KEY: ${{ secrets.TECHDOCS_S3_ACCESS_KEY }}
@@ -445,7 +452,7 @@ jobs:
       - name: Send Message To Homerun
         uses: stuttgart-things/github-workflow-templates/actions/send-homerun-message@e56df20a75b65628f655a3e1dbe309689094505a # main
         with:
-          url: "https://homerun.homerun-dev.sthings-vsphere.labul.sva.de/generic"
+          url: "https://homerun.example.com/generic" # or ${{ vars.HOMERUN_URL }}
           secretToken: "${{ secrets.HOMERUN_TOKEN }}" # Pass the secret
           title: "Test Homerun Title"
           message: "Test Homerun Message"
@@ -455,6 +462,14 @@ jobs:
           assigneeName: "patrick"
           assigneeAddress: ""
 ```
+
+`call-golang-validation.yaml` and `call-terraform-execution.yaml` send their
+homerun messages to the URL from their optional `homerun-url` input, falling
+back to the caller's `HOMERUN_URL` configuration variable. In a reusable
+workflow, `vars` resolves the **caller's** repository/organization variables
+([docs](https://docs.github.com/en/actions/reference/workflows-and-actions/variables#configuration-variable-precedence)),
+so setting `HOMERUN_URL` once at the organization level is enough. If both are
+empty, the homerun step is skipped.
 
 </details>
 

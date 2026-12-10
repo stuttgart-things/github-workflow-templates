@@ -17,7 +17,7 @@ on:
         type: string
         description: |
           Domain suffix appended after `<hostname-prefix>-<num>`. Example:
-          `homerun2-dev.sthings-vsphere.labul.sva.de`.
+          `preview.example.com`.
       namespace-prefix:
         required: true
         type: string

@@ -34,6 +34,12 @@ on:
         default: false
         required: false
         type: boolean
+      homerun-url:
+        # homerun endpoint; empty falls back to the caller's HOMERUN_URL
+        # configuration variable (repo/org). Both empty: no homerun message
+        default: ""
+        required: false
+        type: string
 
 jobs:
   Lint-Go:
@@ -91,10 +97,10 @@ jobs:
           start: ${{ env.start }}
 
       - name: Send Message To Homerun
-        if: always() && env.HOMERUN_TOKEN != ''
+        if: always() && env.HOMERUN_TOKEN != '' && (inputs.homerun-url || vars.HOMERUN_URL) != ''
         uses: stuttgart-things/github-workflow-templates/actions/send-homerun-message@e56df20a75b65628f655a3e1dbe309689094505a # main
         with:
-          url: "https://homerun.homerun-dev.sthings-vsphere.labul.sva.de/generic"
+          url: ${{ inputs.homerun-url || vars.HOMERUN_URL }}
           secretToken: "${{ secrets.HOMERUN_TOKEN }}"
           title: "[GOLANG][TEST] ${{ inputs.module-name }} - ${{ env.STATUS }}"
           message: "COMMIT: ${{ github.event.head_commit.message || github.event.pull_request.title || github.sha }} BRANCH: ${{ github.head_ref || github.ref_name }} BINARY: ${{ inputs.module-name }} TEST-TIME: ${{ env.TEST_TIME }}s REPO: https://github.com/${{ github.repository }}"
@@ -144,10 +150,10 @@ jobs:
           start: ${{ env.start }}
 
       - name: Send Message To Homerun
-        if: always() && env.HOMERUN_TOKEN != ''
+        if: always() && env.HOMERUN_TOKEN != '' && (inputs.homerun-url || vars.HOMERUN_URL) != ''
         uses: stuttgart-things/github-workflow-templates/actions/send-homerun-message@e56df20a75b65628f655a3e1dbe309689094505a # main
         with:
-          url: "https://homerun.homerun-dev.sthings-vsphere.labul.sva.de/generic"
+          url: ${{ inputs.homerun-url || vars.HOMERUN_URL }}
           secretToken: "${{ secrets.HOMERUN_TOKEN }}"
           title: "[GOLANG][BUILD]-${{ inputs.module-name }}-${{ env.STATUS }}"
           message: "COMMIT: ${{ github.event.head_commit.message || github.event.pull_request.title || github.sha }} BRANCH: ${{ github.head_ref || github.ref_name }} BINARY: ${{ inputs.module-name }} BUILD-TIME: ${{ env.BUILD_TIME }}s REPO: https://github.com/${{ github.repository }}"
