@@ -44,26 +44,57 @@ runs:
   steps:
     - name: Run Curl
       shell: bash
+      env:
+        HOMERUN_URL: ${{ inputs.url }}
+        HOMERUN_TOKEN: ${{ inputs.secretToken }}
+        MSG_TITLE: ${{ inputs.title }}
+        MSG_MESSAGE: ${{ inputs.message }}
+        MSG_SEVERITY: ${{ inputs.severity }}
+        MSG_SYSTEM: ${{ inputs.system }}
+        MSG_TAGS: ${{ inputs.tags }}
+        MSG_ASSIGNEE_ADDRESS: ${{ inputs.assigneeAddress }}
+        MSG_ASSIGNEE_NAME: ${{ inputs.assigneeName }}
+        MSG_ARTIFACTS: ${{ inputs.artifacts }}
       run: |
+        set -euo pipefail
+
         DATE=$(date -u +"%Y-%m-%dT%H:%M:%SZ")
         GH_WF_URL="https://github.com/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}"
 
-        curl -k -X POST "${{ inputs.url }}" \
-            -H "Content-Type: application/json" \
-            -H "X-Auth-Token: ${{ inputs.secretToken }}" \
-            -d "$(cat <<EOF
-        {
-          "title": "${{ inputs.title }}",
-          "message": "${{ inputs.message }}",
-          "severity": "${{ inputs.severity }}",
-          "author": "${GITHUB_ACTOR}",
-          "timestamp": "${DATE}",
-          "system": "${{ inputs.system }}",
-          "tags": "${{ inputs.tags }}",
-          "assigneeaddress": "${{ inputs.assigneeAddress }}",
-          "assigneename": "${{ inputs.assigneeName }}",
-          "artifacts": "${{ inputs.artifacts }}",
-          "url": "${GH_WF_URL}"
+        # Build the body in pure bash (no jq/python in every job container).
+        # Values are JSON-escaped and passed to printf as arguments, so
+        # quotes, newlines and $(...) in any field stay literal.
+        json_escape() {
+          local s=$1 c i
+          s=${s//\\/\\\\}
+          s=${s//\"/\\\"}
+          s=${s//$'\n'/\\n}
+          s=${s//$'\r'/\\r}
+          s=${s//$'\t'/\\t}
+          for i in {1..31}; do
+            # shellcheck disable=SC2059 # octal escape is meant as format
+            printf -v c "\\$(printf '%03o' "$i")"
+            if [[ $s == *"$c"* ]]; then
+              s=${s//"$c"/$(printf '\\u%04x' "$i")}
+            fi
+          done
+          printf '%s' "$s"
         }
-        EOF
-        )"
+
+        BODY=$(printf '{"title":"%s","message":"%s","severity":"%s","author":"%s","timestamp":"%s","system":"%s","tags":"%s","assigneeaddress":"%s","assigneename":"%s","artifacts":"%s","url":"%s"}' \
+          "$(json_escape "$MSG_TITLE")" \
+          "$(json_escape "$MSG_MESSAGE")" \
+          "$(json_escape "$MSG_SEVERITY")" \
+          "$(json_escape "${GITHUB_ACTOR:-}")" \
+          "$(json_escape "$DATE")" \
+          "$(json_escape "$MSG_SYSTEM")" \
+          "$(json_escape "$MSG_TAGS")" \
+          "$(json_escape "$MSG_ASSIGNEE_ADDRESS")" \
+          "$(json_escape "$MSG_ASSIGNEE_NAME")" \
+          "$(json_escape "$MSG_ARTIFACTS")" \
+          "$(json_escape "$GH_WF_URL")")
+
+        curl -k -X POST "$HOMERUN_URL" \
+            -H "Content-Type: application/json" \
+            -H "X-Auth-Token: $HOMERUN_TOKEN" \
+            -d "$BODY"

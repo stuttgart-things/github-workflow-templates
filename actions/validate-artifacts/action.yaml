@@ -53,7 +53,9 @@ runs:
     - name: Authenticate crane
       if: inputs.registry-token != ''
       shell: bash
-      run: echo "${{ inputs.registry-token }}" | crane auth login ghcr.io -u token --password-stdin
+      env:
+        REGISTRY_TOKEN: ${{ inputs.registry-token }}
+      run: printf '%s' "$REGISTRY_TOKEN" | crane auth login ghcr.io -u token --password-stdin
 
     - name: Validate artifact references
       id: validate

@@ -97,11 +97,11 @@ jobs:
           url: "https://homerun.homerun-dev.sthings-vsphere.labul.sva.de/generic"
           secretToken: "${{ secrets.HOMERUN_TOKEN }}"
           title: "[GOLANG][TEST] ${{ inputs.module-name }} - ${{ env.STATUS }}"
-          message: "COMMIT: ${{ github.event.head_commit.message }} BRANCH: ${{ github.head_ref || github.ref_name }} BINARY: ${{ inputs.module-name }} TEST-TIME: ${TEST_TIME}s REPO: https://github.com/${GITHUB_REPOSITORY}"
+          message: "COMMIT: ${{ github.event.head_commit.message }} BRANCH: ${{ github.head_ref || github.ref_name }} BINARY: ${{ inputs.module-name }} TEST-TIME: ${{ env.TEST_TIME }}s REPO: https://github.com/${{ github.repository }}"
           severity: "${{ env.SEVERITY }}"
           artifacts: "${{ inputs.module-name }}"
           tags: "github,${{ inputs.module-name }},golang,test"
-          assigneeName: "${GITHUB_ACTOR}"
+          assigneeName: "${{ github.actor }}"
 
   build-Go:
     runs-on: ${{ inputs.runs-on }}
@@ -150,8 +150,8 @@ jobs:
           url: "https://homerun.homerun-dev.sthings-vsphere.labul.sva.de/generic"
           secretToken: "${{ secrets.HOMERUN_TOKEN }}"
           title: "[GOLANG][BUILD]-${{ inputs.module-name }}-${{ env.STATUS }}"
-          message: "COMMIT: ${{ github.event.head_commit.message }} BRANCH: ${{ github.head_ref || github.ref_name }} BINARY: ${{ inputs.module-name }} BUILD-TIME: ${BUILD_TIME}s REPO: https://github.com/${GITHUB_REPOSITORY}"
+          message: "COMMIT: ${{ github.event.head_commit.message }} BRANCH: ${{ github.head_ref || github.ref_name }} BINARY: ${{ inputs.module-name }} BUILD-TIME: ${{ env.BUILD_TIME }}s REPO: https://github.com/${{ github.repository }}"
           severity: "${{ env.SEVERITY }}"
           artifacts: "${{ inputs.module-name }}"
           tags: "github,${{ inputs.module-name }},golang,build"
-          assigneeName: "${GITHUB_ACTOR}"
+          assigneeName: "${{ github.actor }}"

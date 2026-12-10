@@ -119,11 +119,11 @@ jobs:
      #     url: "https://homerun.homerun-dev.sthings-vsphere.labul.sva.de/generic"
      #     secretToken: "${{ secrets.HOMERUN_TOKEN }}"
      #     title: "[ANSIBLE][COLLECTION] ${{ env.COLLECTION_PACKAGE_NAME }} build"
-     #     message: "COMMIT: ${{ github.event.head_commit.message }} BRANCH: ${{ github.head_ref || github.ref_name }} REPO: https://github.com/${GITHUB_REPOSITORY}"
+     #     message: "COMMIT: ${{ github.event.head_commit.message }} BRANCH: ${{ github.head_ref || github.ref_name }} REPO: https://github.com/${{ github.repository }}"
      #     severity: "INFO"
      #     artifacts: "${{ env.COLLECTION_PACKAGE_NAME }}"
      #     tags: "github,ansible,collection"
-     #     assigneeName: "${GITHUB_ACTOR}"
+     #     assigneeName: "${{ github.actor }}"
 
   Release-Collection:
     needs: collection-build
