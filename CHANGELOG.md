@@ -3,7 +3,7 @@
 Semver; what counts as major / minor / patch is in the README ("Versioning").
 Consumers pin `@<sha> # vX.Y.Z`; Renovate proposes the bumps.
 
-## Unreleased
+## v2.0.0 (2026-12-11)
 
 Breaking (major, v2.0.0): the templates no longer ship environment-specific
 defaults or option lists. Callers that relied on a removed default must now
