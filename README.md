@@ -39,6 +39,16 @@ input defaults) follow the dependency: a major of the dependency, or one
 known to change behaviour, is a **major** here. Everything else is collected
 as a **minor**, so one release can carry a batch of Renovate merges.
 
+**Since v2.0.0 the templates carry no environment-specific defaults.** These
+inputs are required and have no default; pass them explicitly (see
+CHANGELOG.md for the migration):
+
+| Template | Required input |
+|---|---|
+| `call-argocd-bootstrap`, `call-create-vault-issuer`, `call-create-vault-k8s-auth`, `call-flux-bootstrap`, `call-helm-verify`, `call-techdocs`, `call-terraform-vault`, `call-validate-json-schema` | `runs-on` (runner label) |
+| `call-comment-preview-url` | `argocd-base-url` (Argo CD UI hostname, no scheme) |
+| `call-create-vault-issuer` | `pki-role` (Vault PKI role name) |
+
 Releasing: add the entry under `Unreleased` in CHANGELOG.md with each PR.
 To release, move it under the new version and run
 `gh release create vX.Y.Z --target <merge sha> --notes-file <entry>`.
@@ -85,7 +95,7 @@ jobs:
     with:
       module-name: kaeffken
       environment-name: k8s
-      runs-on: ghr-kaeffken-skyami-cicd
+      runs-on: my-runner-label
       golint-version: v2.15.0-alpine
       golang-version: "1.27.3"
       accept-linterrors: true
@@ -367,7 +377,7 @@ jobs:
     name: Lint yaml files
     uses: stuttgart-things/github-workflow-templates/.github/workflows/call-yaml-lint.yaml@feature/add-homerun-task-go
     with:
-      runs-on: ghr-install-configure-docker-skyami-cicd
+      runs-on: my-runner-label
       environment-name: k8s
       continue-error: true
       yamllint-version: 1
@@ -421,6 +431,7 @@ jobs:
   techdocs:
     uses: stuttgart-things/github-workflow-templates/.github/workflows/call-techdocs.yaml@01c34611db706595196ee0ab5e851f8f29f55390 # v1.0.0
     with:
+      runs-on: my-runner-label   # required since v2.0.0, no default
       publish: ${{ github.event_name == 'push' }}
       endpoint: https://minio.example.com
       ca-cert: ${{ vars.TECHDOCS_CA_CERT }}   # PEM, only for a private CA
@@ -431,15 +442,6 @@ jobs:
 
 </details>
 
-<details><summary>MINIO SYNC (DEPRECATED)</summary>
-
-`call-minio-sync.yaml` is deprecated: it has no active callers and its default
-image is no longer published. It is kept so existing pinned references keep
-resolving, but it is not maintained. Do not use it for new workflows; to publish
-docs to S3/MinIO use the TECHDOCS template above.
-
-</details>
-
 ## ACTIONS
 
 <details><summary>SEND MESSAGE TO HOMERUN</summary>
@@ -447,7 +449,7 @@ docs to S3/MinIO use the TECHDOCS template above.
 ```yaml
 jobs:
   send-to-homerun:
-    runs-on: ghr-stuttgart-things-skyami-cicd
+    runs-on: my-runner-label
     steps:
       - name: Send Message To Homerun
         uses: stuttgart-things/github-workflow-templates/actions/send-homerun-message@e56df20a75b65628f655a3e1dbe309689094505a # main

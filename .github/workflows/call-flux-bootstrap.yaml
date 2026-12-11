@@ -4,9 +4,9 @@ on:
   workflow_call:
     inputs:
       runs-on:
-        required: false
+        description: "Runner label for the job (a self-hosted runner with Dagger). Required, no default."
+        required: true
         type: string
-        default: dagger-labda
       environment-name:
         required: false
         type: string
@@ -16,7 +16,7 @@ on:
         required: true
         type: string
       kube-config:
-        description: "Path to SOPS-encrypted kubeconfig in the repo (e.g. secrets/infra.sthings.lab.yaml)"
+        description: "Path to SOPS-encrypted kubeconfig in the repo (e.g. secrets/kubeconfigs/my-cluster.yaml)"
         required: true
         type: string
       repository:

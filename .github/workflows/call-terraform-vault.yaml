@@ -4,11 +4,11 @@ on:
   workflow_call:
     inputs:
       lab:
-        description: "Lab identifier (labul, labda)"
+        description: "Environment identifier; selects secrets/envs/vault-infra-<lab>.enc.yaml when encrypted-env is empty"
         required: true
         type: string
       cluster-name:
-        description: "Target cluster name (e.g. philly)"
+        description: "Target cluster name (e.g. my-cluster)"
         required: true
         type: string
       executor:
@@ -17,9 +17,9 @@ on:
         type: string
         default: dagger
       runs-on:
-        required: false
+        description: "Runner label for the job (a self-hosted runner with Dagger). Required, no default."
+        required: true
         type: string
-        default: dagger-labda
       environment-name:
         required: false
         type: string
@@ -78,11 +78,11 @@ on:
         type: string
         default: secrets/envs/vault-ca-terraform-tfvars.json.tmpl
       # cluster-name has been doing two jobs: naming the cluster to terraform,
-      # and locating its kubeconfig. Those disagree in practice -- kubeconfigs
-      # are named inconsistently (philly.yaml and cicd-crossplane.yaml carry no
-      # lab, labda-cicd-machinery-test5.yaml and labda-sthings-infra.yaml do) --
-      # so a caller whose file is prefixed had to pass the prefixed name and
-      # got it into every Vault object the config names.
+      # and locating its kubeconfig. Those disagree in practice -- kubeconfig
+      # file names are not always the plain cluster name (some carry an
+      # environment prefix, some do not) -- so a caller whose file is prefixed
+      # had to pass the prefixed name and got it into every Vault object the
+      # config names.
       kubeconfig-file:
         description: SOPS-encrypted kubeconfig path. Empty derives it from cluster-name, as before.
         required: false
@@ -91,9 +91,13 @@ on:
   workflow_dispatch:
     inputs:
       lab:
+        description: "Environment identifier (free string, see the workflow_call input)"
         required: true
-        type: choice
-        options: [labul, labda]
+        type: string
+      runs-on:
+        description: "Runner label for the job"
+        required: true
+        type: string
       cluster-name:
         required: true
         type: string

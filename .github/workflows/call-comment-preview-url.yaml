@@ -31,9 +31,9 @@ on:
           ArgoCD parent Application name prefix per PR, before `-<num>`.
           Defaults to `namespace-prefix` when empty.
       argocd-base-url:
-        default: argocd.platform.sthings-vsphere.labul.sva.de
+        required: true
         type: string
-        description: "Base hostname of the ArgoCD UI (no scheme)."
+        description: "Base hostname of the ArgoCD UI (no scheme), e.g. `argocd.example.com`. Required, no default."
       health-path:
         default: /health
         type: string

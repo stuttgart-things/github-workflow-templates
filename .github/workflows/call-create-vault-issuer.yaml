@@ -28,12 +28,11 @@ on:
         required: true
         type: string
 
-      # --- Optional knobs (defaults match the Dagger function) ---
+      # --- Optional knobs (defaults match the Dagger function; pki-role is required) ---
       pki-role:
-        description: "Vault PKI role name"
-        required: false
+        description: "Vault PKI role name. Required, no default."
+        required: true
         type: string
-        default: "sthings-vsphere"
       policy-name:
         description: "Vault ACL policy name to upsert"
         required: false
@@ -62,9 +61,9 @@ on:
 
       # --- Runtime / versions ---
       runs-on:
-        required: false
+        description: "Runner label for the job (a self-hosted runner with Dagger). Required, no default."
+        required: true
         type: string
-        default: dagger-labda
       environment-name:
         required: false
         type: string

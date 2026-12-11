@@ -43,9 +43,6 @@ on:
         default: ghcr.io/stuttgart-things/sthings-terraform:1.10.3-2.6.15
         required: false
     outputs:
-      tf-output:
-        description: "Deprecated: always empty, no longer populated. Kept for compatibility and will be removed in a future major release."
-        value: ${{ '' }}
       dir-exists:
         description: dir exists
         value: ${{ jobs.Check-Directory.outputs.dir_exists }}
