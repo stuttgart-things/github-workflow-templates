@@ -35,6 +35,8 @@ own value.
 - `call-minio-sync`: the deprecated template is **removed**. References
   pinned to an older commit keep resolving; references to `@main` or to a
   v2 tag fail. Migration: use `call-techdocs` to publish docs to S3/MinIO.
+  `call-hugo-build` in this repo still calls the old pinned commit; moving
+  it to `call-techdocs` is a follow-up.
 - `call-flux-bootstrap`: the `kube-config` description example is
   generic. README examples use a placeholder runner label.
 

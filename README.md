@@ -429,7 +429,7 @@ on:
 
 jobs:
   techdocs:
-    uses: stuttgart-things/github-workflow-templates/.github/workflows/call-techdocs.yaml@01c34611db706595196ee0ab5e851f8f29f55390 # v1.0.0
+    uses: stuttgart-things/github-workflow-templates/.github/workflows/call-techdocs.yaml@<sha> # vX.Y.Z
     with:
       runs-on: my-runner-label   # required since v2.0.0, no default
       publish: ${{ github.event_name == 'push' }}
