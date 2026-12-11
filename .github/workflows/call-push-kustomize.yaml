@@ -186,7 +186,7 @@ jobs:
       # ConfigMap whose embedded YAML got folded onto one line is still a
       # valid manifest and pushes green. Pull it back and parse it.
       - name: Verify the pushed base
-        uses: stuttgart-things/github-workflow-templates/actions/verify-kustomize-base@01c34611db706595196ee0ab5e851f8f29f55390 # main
+        uses: stuttgart-things/github-workflow-templates/actions/verify-kustomize-base@7d266621e5e67d233ee56ef5e0ec729fe1d44413 # main
         with:
           artifact-ref: ${{ steps.ref.outputs.artifact-ref }}
           registry-token: ${{ secrets.GITHUB_TOKEN }}
