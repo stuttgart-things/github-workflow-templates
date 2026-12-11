@@ -181,9 +181,9 @@ on:
 
       # --- Runtime / versions ---
       runs-on:
-        required: false
+        description: "Runner label for the job (a self-hosted runner with Dagger). Required, no default."
+        required: true
         type: string
-        default: dagger-labda
       environment-name:
         required: false
         type: string

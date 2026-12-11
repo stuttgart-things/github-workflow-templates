@@ -11,8 +11,10 @@ on:
   workflow_call:
     inputs:
       runs-on:
-        # Self-hosted: the lab MinIO is not reachable from GitHub-hosted runners.
-        default: dagger-labda
+        # Usually a self-hosted runner: a private S3/MinIO endpoint is often
+        # not reachable from GitHub-hosted runners.
+        description: "Runner label for the job. Required, no default."
+        required: true
         type: string
       publish:
         default: false

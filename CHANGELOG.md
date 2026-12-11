@@ -5,6 +5,41 @@ Consumers pin `@<sha> # vX.Y.Z`; Renovate proposes the bumps.
 
 ## Unreleased
 
+Breaking (major, v2.0.0): the templates no longer ship environment-specific
+defaults or option lists. Callers that relied on a removed default must now
+pass the value explicitly: pass the value you previously relied on as the
+default (look it up in the template at the version you pin today), or your
+own value.
+
+- `runs-on` is now **required, no default** in `call-argocd-bootstrap`,
+  `call-create-vault-issuer`, `call-create-vault-k8s-auth`,
+  `call-flux-bootstrap`, `call-helm-verify`, `call-techdocs`,
+  `call-terraform-vault` and `call-validate-json-schema`. A caller without
+  `runs-on` fails at workflow load ("Input required and not supplied").
+  Migration: add `runs-on: <your runner label>` to the `with:` block.
+- `call-comment-preview-url`: `argocd-base-url` is now **required, no
+  default**. Migration: pass the hostname of your Argo CD UI (no scheme).
+- `call-create-vault-issuer`: `pki-role` is now **required, no default**.
+  Migration: pass the name of your Vault PKI role.
+- `call-terraform-vault`: the `lab` input no longer names specific
+  environments in its description; in the `workflow_dispatch` trigger it is
+  now a free `string` instead of a `choice` with a fixed option list, and
+  `workflow_dispatch` gained a required `runs-on` input (before, a dispatched
+  run had no runner label at all, because `workflow_call` defaults do not
+  apply to `workflow_dispatch`). `workflow_call` callers already pass `lab`
+  as a string and only need the `runs-on` change above. Comments and
+  examples use generic names.
+- `call-terraform-execution`: the deprecated output `tf-output` (always
+  empty since v1.4.4) is **removed**. Migration: drop references to
+  `needs.<job>.outputs.tf-output`; it never carried a value.
+- `call-minio-sync`: the deprecated template is **removed**. References
+  pinned to an older commit keep resolving; references to `@main` or to a
+  v2 tag fail. Migration: use `call-techdocs` to publish docs to S3/MinIO.
+  `call-hugo-build` in this repo still calls the old pinned commit; moving
+  it to `call-techdocs` is a follow-up.
+- `call-flux-bootstrap`: the `kube-config` description example is
+  generic. README examples use a placeholder runner label.
+
 ## v1.4.4 (2026-12-10)
 
 - `call-golang-validation`, `call-terraform-execution` (patch): new
