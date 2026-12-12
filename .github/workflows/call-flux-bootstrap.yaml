@@ -57,7 +57,7 @@ on:
         required: false
         type: string
         # renovate: datasource=docker depName=ghcr.io/fluxcd/flux-cli
-        default: "ghcr.io/fluxcd/flux-cli:v2.10.1"
+        default: "ghcr.io/fluxcd/flux-cli:v2.10.2"
       sops-module-version:
         description: "SOPS Dagger module version"
         required: false
