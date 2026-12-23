@@ -3,6 +3,14 @@
 Semver; what counts as major / minor / patch is in the README ("Versioning").
 Consumers pin `@<sha> # vX.Y.Z`; Renovate proposes the bumps.
 
+## Unreleased
+
+- `call-go-release`, `call-stage-image`: pin the Dagger CLI with the new
+  optional input `dagger-version` (default `0.21.12`, as in the other
+  templates) and pass secrets as `env://NAME`. Both installed the latest
+  Dagger; v1.0.0 rejects `env:NAME`, so releases failed since 2026-12-21
+  (#279).
+
 ## v2.0.0 (2026-12-11)
 
 Breaking (major, v2.0.0): the templates no longer ship environment-specific

@@ -25,6 +25,9 @@ on:
         default: v0.141.1
         type: string
         description: "Version of github.com/stuttgart-things/dagger/crane module"
+      dagger-version:
+        default: "0.21.12"
+        type: string
       dagger-action-version:
         default: v8.4.1
         type: string
@@ -46,6 +49,7 @@ jobs:
         shell: bash
         env:
           CHECK_PLAIN_CRANE_MODULE_VERSION: ${{ inputs.crane-module-version }}
+          CHECK_PLAIN_DAGGER_VERSION: ${{ inputs.dagger-version }}
           CHECK_PLAIN_PLATFORM: ${{ inputs.platform }}
           CHECK_PLAIN_SOURCE_IMAGE: ${{ inputs.source-image }}
           CHECK_PLAIN_TARGET_IMAGE: ${{ inputs.target-image }}
@@ -111,6 +115,7 @@ jobs:
       - name: Copy image with crane
         uses: dagger/dagger-for-github@27b130bf0f79a7f6fbbbe0fbca6760dc9bb40a77 # v8.4.1
         with:
+          version: ${{ inputs.dagger-version }}
           module: github.com/stuttgart-things/dagger/crane@${{ inputs.crane-module-version }}
           call: >-
             copy
@@ -118,7 +123,7 @@ jobs:
             --target ${{ inputs.target-image }}
             --target-registry ${{ inputs.target-registry }}
             --target-username ${{ github.actor }}
-            --target-password env:REGISTRY_PASSWORD
+            --target-password env://REGISTRY_PASSWORD
             --platform ${{ inputs.platform }}
           cloud-token: ${{ secrets.dagger-cloud-token }}
         env:
