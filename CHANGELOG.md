@@ -3,7 +3,7 @@
 Semver; what counts as major / minor / patch is in the README ("Versioning").
 Consumers pin `@<sha> # vX.Y.Z`; Renovate proposes the bumps.
 
-## Unreleased
+## v2.1.0 (2026-12-23)
 
 - `call-go-release`, `call-stage-image`: pin the Dagger CLI with the new
   optional input `dagger-version` (default `0.21.12`, as in the other
