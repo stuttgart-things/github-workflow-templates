@@ -67,6 +67,9 @@ on:
       dagger-kcl-module:
         default: github.com/stuttgart-things/dagger/kcl@v0.141.1
         type: string
+      dagger-version:
+        default: "0.21.12"
+        type: string
 
 permissions:
   contents: write
@@ -83,6 +86,7 @@ jobs:
         env:
           CHECK_PLAIN_DAGGER_KCL_MODULE: ${{ inputs.dagger-kcl-module }}
           CHECK_PLAIN_DAGGER_RELEASE_MODULE: ${{ inputs.dagger-release-module }}
+          CHECK_PLAIN_DAGGER_VERSION: ${{ inputs.dagger-version }}
           CHECK_PLAIN_DRY_RUN_ONLY: ${{ inputs.dry-run-only }}
           CHECK_PLAIN_KCL_PROFILE_FILE: ${{ inputs.kcl-profile-file }}
           CHECK_PLAIN_KCL_SOURCE_DIR: ${{ inputs.kcl-source-dir }}
@@ -162,11 +166,12 @@ jobs:
         continue-on-error: true
         uses: dagger/dagger-for-github@27b130bf0f79a7f6fbbbe0fbca6760dc9bb40a77 # v8.4.1
         with:
+          version: ${{ inputs.dagger-version }}
           module: ${{ inputs.dagger-release-module }}
           call: >-
             semantic
             --src .
-            --token env:GITHUB_TOKEN
+            --token env://GITHUB_TOKEN
             --dry-run-only=${{ inputs.dry-run-only }}
           cloud-token: ${{ secrets.DAGGER_CLOUD_TOKEN }}
         env:
@@ -289,6 +294,7 @@ jobs:
         if: steps.version-after.outputs.new_release == 'true' && inputs.push-kustomize
         uses: dagger/dagger-for-github@27b130bf0f79a7f6fbbbe0fbca6760dc9bb40a77 # v8.4.1
         with:
+          version: ${{ inputs.dagger-version }}
           module: ${{ inputs.dagger-kcl-module }}
           call: >-
             push-kustomize-base
@@ -297,8 +303,8 @@ jobs:
             ${{ inputs.kustomize-image-key != '' && format('--parameters {0}=ghcr.io/{1}:{2}', inputs.kustomize-image-key, github.repository, steps.version-after.outputs.version) || '' }}
             --address ${{ inputs.kustomize-oci-repo }}
             --tag ${{ steps.version-after.outputs.version }}
-            --user env:GITHUB_USER
-            --password env:GITHUB_TOKEN
+            --user env://GITHUB_USER
+            --password env://GITHUB_TOKEN
           cloud-token: ${{ secrets.DAGGER_CLOUD_TOKEN }}
         env:
           GITHUB_USER: ${{ github.actor }}
