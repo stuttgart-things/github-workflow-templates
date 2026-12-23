@@ -14,7 +14,7 @@ on:
         default: "github.com/stuttgart-things/dagger/go@v0.141.1"
         type: string
       dagger-version:
-        default: "0.21.12"
+        default: "1.0.0"
         type: string
       secure-go-version:
         default: "2.24.6"
