@@ -26,7 +26,7 @@ on:
         type: string
         description: "Version of github.com/stuttgart-things/dagger/crane module"
       dagger-version:
-        default: "0.21.12"
+        default: "1.0.0"
         type: string
       dagger-action-version:
         default: v8.4.1

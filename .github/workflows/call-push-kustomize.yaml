@@ -59,7 +59,7 @@ on:
         default: github.com/stuttgart-things/dagger/kcl@v0.141.1
         type: string
       dagger-version:
-        default: "0.21.12"
+        default: "1.0.0"
         type: string
     outputs:
       artifact-ref:
