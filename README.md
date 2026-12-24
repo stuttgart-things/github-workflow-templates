@@ -183,8 +183,8 @@ another token.
 
 <details><summary>BUILD WITH FALLBACK + TRIVY IMAGE SCAN</summary>
 
-Needs a template release newer than v1.2.0, `push-timeout-minutes` one newer
-than v2.1.0 (see CHANGELOG.md).
+Needs a template release newer than v1.2.0, `push-timeout-minutes` v2.2.0
+or newer (see CHANGELOG.md).
 
 ```yaml
 permissions:

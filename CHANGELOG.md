@@ -3,7 +3,7 @@
 Semver; what counts as major / minor / patch is in the README ("Versioning").
 Consumers pin `@<sha> # vX.Y.Z`; Renovate proposes the bumps.
 
-## Unreleased
+## v2.2.0 (2026-12-24)
 
 - `call-ko-build` (minor): new optional input `push-timeout-minutes` (default
   `15`, `0` = no limit). It limits each build/push attempt, on the primary
