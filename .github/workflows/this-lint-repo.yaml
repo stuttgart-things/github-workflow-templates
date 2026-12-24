@@ -14,7 +14,7 @@ on:
 
 jobs:
   Lint-Repository:
-    uses: stuttgart-things/github-workflow-templates/.github/workflows/call-repository-linting.yaml@01c34611db706595196ee0ab5e851f8f29f55390 # main
+    uses: stuttgart-things/github-workflow-templates/.github/workflows/call-repository-linting.yaml@27ec1fc04fac8e0e7fcc1c57094575fa1ca34eec # main
     with:
       runs-on: ubuntu-latest
       environment-name: linting
