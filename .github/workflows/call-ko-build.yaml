@@ -54,6 +54,15 @@ on:
           Extra build/push attempts against the primary registry, with a
           linear backoff (15s, 30s, ...). 0 (default) keeps the single
           attempt. Recommended together with fallback-registry: 2.
+      push-timeout-minutes:
+        default: 15
+        type: number
+        description: >-
+          Time limit of one build/push attempt, on the primary registry and
+          on the fallback. An attempt that takes longer is stopped and counts
+          as failed, so a registry that accepts the connection but never
+          finishes an upload leads to the retry and the fallback instead of a
+          hanging job. The limit includes compiling. 0 = no limit.
       fallback-registry:
         default: ""
         type: string
@@ -130,10 +139,15 @@ jobs:
           FALLBACK_IMAGE_REPO: ${{ inputs.fallback-image-repo }}
           OWNER: ${{ github.repository_owner }}
           PUSH_RETRIES: ${{ inputs.push-retries }}
+          PUSH_TIMEOUT: ${{ inputs.push-timeout-minutes }}
           IS_FORK_PR: ${{ github.event.pull_request.head.repo.fork == true }}
         run: |
           if [[ ! "$PUSH_RETRIES" =~ ^[0-9]+$ ]]; then
             echo "::error::push-retries must be a non-negative integer, got '${PUSH_RETRIES}'"
+            exit 1
+          fi
+          if [[ ! "$PUSH_TIMEOUT" =~ ^[0-9]+$ ]]; then
+            echo "::error::push-timeout-minutes must be a non-negative integer, got '${PUSH_TIMEOUT}'"
             exit 1
           fi
 
@@ -187,7 +201,9 @@ jobs:
             echo "version=$(git describe --tags --always 2>/dev/null || echo unset)"
           } >> "$GITHUB_OUTPUT"
 
-      # Primary registry first, push-retries extra times. If it still fails
+      # Primary registry first, push-retries extra times. Each attempt has a
+      # time limit: ko itself waits forever on a registry that hangs, and a
+      # hanging attempt would never reach the fallback. If it still fails
       # and a fallback is configured, the same build goes to the fallback.
       # A build that fails for a non-registry reason (compile error) fails
       # on the fallback too, and the job fails as it did before.
@@ -196,11 +212,18 @@ jobs:
         working-directory: ${{ inputs.working-directory }}
         run: |
           ko_build() { # $1 = KO_DOCKER_REPO, $2 = comma-separated tags
-            KO_DOCKER_REPO="$1" ko build --bare \
+            local rc=0
+            # TERM after the limit, KILL 10s later; 0m = no limit.
+            KO_DOCKER_REPO="$1" timeout -k 10s "${PUSH_TIMEOUT}m" \
+              ko build --bare \
               --tags="$2" \
               --push="$PUSH" \
               --platform="$PLATFORMS" \
-              "$BUILD_PATH"
+              "$BUILD_PATH" || rc=$?
+            if [ "$rc" = 124 ] || [ "$rc" = 137 ]; then
+              echo "::warning::ko build/push to ${1%%/*} stopped after the limit of ${PUSH_TIMEOUT} min (push-timeout-minutes)"
+            fi
+            return "$rc"
           }
 
           ATTEMPTS=$(( RETRIES + 1 ))
@@ -261,6 +284,7 @@ jobs:
           TAGS: ${{ steps.image-repo.outputs.tags }}
           IMAGE_REF: ${{ steps.image-repo.outputs.image-ref }}
           RETRIES: ${{ inputs.push-retries }}
+          PUSH_TIMEOUT: ${{ inputs.push-timeout-minutes }}
           FALLBACK_REPO: ${{ steps.image-repo.outputs.fallback-repo }}
           GHCR_TOKEN: ${{ steps.image-repo.outputs.fallback-repo != '' && secrets.GITHUB_TOKEN || '' }}
 

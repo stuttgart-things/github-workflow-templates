@@ -142,6 +142,7 @@ the run:
 | Input | Default | Meaning |
 |---|---|---|
 | `push-retries` | `0` | extra attempts against `registry` (backoff 15s, 30s, ...) |
+| `push-timeout-minutes` | `15` | limit of one attempt including the build, also on the fallback; a longer one is stopped and counts as failed. `0` = no limit |
 | `fallback-registry` | `""` (off) | `ghcr.io`; used only when all attempts failed and `push: true` |
 | `fallback-image-repo` | `<owner>/ci-scratch-<repo>` | scratch package, never the release image path |
 
@@ -157,7 +158,20 @@ creating the package. If the retry fails too, the job fails.
 A fallback run shows a `::warning::` and a note in the job summary. On
 pull requests from forks the fallback is skipped (logged), because a fork's
 `GITHUB_TOKEN` cannot write packages. Without
-`fallback-registry` and with `push-retries: 0` the build behaves as before.
+`fallback-registry` and with `push-retries: 0` there is one attempt, and the
+job fails if it fails or runs into `push-timeout-minutes`.
+
+With `push-retries: 2` and the default limit a hanging registry costs up to
+about 46 minutes before the fallback starts. A repo that builds in a few
+minutes should set a lower limit, e.g. `push-timeout-minutes: 5`.
+
+If a release workflow waits for this build (`workflow_run`) and the build
+cannot finish, start the release by hand, if it has a `workflow_dispatch`
+trigger: `gh workflow run release.yaml --ref main`. The release then runs
+without waiting for the image build and its scan. Do not set
+`cancel-in-progress: true` on the release's concurrency group: the event of a
+cancelled build would cancel the manual release.
+
 The ghcr.io login uses `GITHUB_TOKEN`; the caller job needs `packages: write`
 (already required by this template). The scratch package does not expire:
 prune it on a schedule (see PRUNE CI-SCRATCH PACKAGES). A new ghcr.io
@@ -169,7 +183,8 @@ another token.
 
 <details><summary>BUILD WITH FALLBACK + TRIVY IMAGE SCAN</summary>
 
-Needs a template release newer than v1.2.0 (see CHANGELOG.md).
+Needs a template release newer than v1.2.0, `push-timeout-minutes` one newer
+than v2.1.0 (see CHANGELOG.md).
 
 ```yaml
 permissions:
@@ -185,6 +200,7 @@ jobs:
       build-path: ./cmd/myapp
       tags: ${{ github.sha }}
       push-retries: 2
+      push-timeout-minutes: 5
       fallback-registry: ghcr.io
 
   scan:

@@ -3,6 +3,16 @@
 Semver; what counts as major / minor / patch is in the README ("Versioning").
 Consumers pin `@<sha> # vX.Y.Z`; Renovate proposes the bumps.
 
+## Unreleased
+
+- `call-ko-build` (minor): new optional input `push-timeout-minutes` (default
+  `15`, `0` = no limit). It limits each build/push attempt, on the primary
+  registry and on the fallback. Before, a registry that accepted the
+  connection but never finished the upload (ttl.sh) kept the job running until
+  the 6 h job limit, and `push-retries` and `fallback-registry` never got
+  their turn (#247). A build that needs more than 15 minutes per attempt must
+  raise the limit.
+
 ## v2.1.0 (2026-12-23)
 
 - `call-go-release`, `call-stage-image`: pin the Dagger CLI with the new
