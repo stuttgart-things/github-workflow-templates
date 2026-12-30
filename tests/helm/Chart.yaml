@@ -1,0 +1,4 @@
+apiVersion: v2
+name: demo
+description: Fixture for call-helm-verify
+version: 0.1.0

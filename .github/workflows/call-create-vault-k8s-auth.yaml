@@ -96,7 +96,7 @@ on:
       dagger-version:
         required: false
         type: string
-        default: "0.21.12"
+        default: "1.0.0"
       argocd-module-version:
         description: "Version of stuttgart-things/blueprints/argocd"
         required: false
@@ -105,7 +105,7 @@ on:
         # --bound-service-account-names. On anything older the four inputs above
         # are silently rejected by the module, so they move together.
         # renovate: datasource=github-releases depName=stuttgart-things/blueprints
-        default: v3.12.2
+        default: v4.0.0
 
 permissions:
   contents: read
@@ -116,7 +116,7 @@ jobs:
     runs-on: ${{ inputs.runs-on }}
     environment: ${{ inputs.environment-name }}
     steps:
-      - name: Validate inputs handed to dagger-for-github
+      - name: Validate inputs handed to Dagger
         shell: bash
         env:
           CHECK_PLAIN_ARGOCD_MODULE_VERSION: ${{ inputs.argocd-module-version }}
@@ -133,8 +133,8 @@ jobs:
           CHECK_PLAIN_TOKEN_TTL: ${{ inputs.token-ttl }}
           CHECK_PLAIN_VAULT_ENV_FILE: ${{ inputs.vault-env-file }}
         run: |
-          # dagger/dagger-for-github pastes args, call and version into its own
-          # bash script text, unquoted. A quote, $( ), backtick, ;, |, &, <, >, \
+          # The dagger steps below paste these inputs into their bash script
+          # text, unquoted. A quote, $( ), backtick, ;, |, &, <, >, \
           # or a newline in any of these values would run as shell on the runner,
           # a space would split the value into more dagger arguments. Only plain
           # values get through:
@@ -180,7 +180,7 @@ jobs:
             for value in "${values[@]}"; do
               if [[ ! "$value" =~ $rule ]] || [[ "$value" == -* ]] ||
                  { [[ "$rule" == "$pattern" ]] && ! brace_ok "$value"; }; then
-                echo "::error::input '${input}' has a value that is not allowed to reach dagger-for-github (allowed: A-Z a-z 0-9 . _ / @ : = , + -$([[ "$rule" == "$pattern" ]] && echo ' { } * ? [ ], balanced braces without , or .. inside'); must not start with -)"
+                echo "::error::input '${input}' has a value that is not allowed to reach dagger (allowed: A-Z a-z 0-9 . _ / @ : = , + -$([[ "$rule" == "$pattern" ]] && echo ' { } * ? [ ], balanced braces without , or .. inside'); must not start with -)"
                 failed=1
               fi
             done
@@ -194,27 +194,49 @@ jobs:
           token: ${{ secrets.GH_TOKEN }}
           ref: ${{ inputs.branch-name }}
 
-      - name: Run create-vault-k8s-auth
-        uses: dagger/dagger-for-github@27b130bf0f79a7f6fbbbe0fbca6760dc9bb40a77 # v8.4.1
+      - name: Install Dagger CLI
+        shell: bash
         env:
+          DAGGER_VERSION: ${{ inputs.dagger-version }}
+          DAGGER_MODULES: >-
+            github.com/stuttgart-things/blueprints/argocd@${{ inputs.argocd-module-version }}
+        run: |
+          version="${DAGGER_VERSION#v}"
+          # dagger v1 and blueprints v4 are the first releases that need Dagger 1.0.
+          # An older CLI only says that it cannot find the module.
+          for module in $DAGGER_MODULES; do
+            if [[ "$version" == 0.* && "$module" =~ stuttgart-things/(dagger/[a-z-]+@v[1-9]|blueprints/[a-z-]+@v([4-9]|[1-9][0-9]+)\.) ]]; then
+              echo "::error title=dagger-version too old for the module::${module} needs Dagger 1.0 or later, but dagger-version is ${DAGGER_VERSION}. Drop the dagger-version override, or pin a module version for 0.21 as well."
+              exit 1
+            fi
+          done
+          if [[ "$(dagger version 2>/dev/null)" =~ v${version//./\\.}([^0-9.]|$) ]]; then
+            echo "Dagger ${version} is already installed"
+            exit 0
+          fi
+          curl -fsSL https://dl.dagger.io/dagger/install.sh \
+            | BIN_DIR="${RUNNER_TEMP}/bin" DAGGER_VERSION="${version}" sh
+          echo "${RUNNER_TEMP}/bin" >> "$GITHUB_PATH"
+
+      - name: Run create-vault-k8s-auth
+        env:
+          DAGGER_CLOUD_TOKEN: ${{ secrets.DAGGER_CLOUD_TOKEN }}
           SOPS_AGE_KEY: ${{ secrets.SOPS_AGE_KEY }}
-        with:
-          version: ${{ inputs.dagger-version }}
-          verb: call
-          module: github.com/stuttgart-things/blueprints/argocd@${{ inputs.argocd-module-version }}
-          args: >-
-            create-vault-kubernetes-auth
-            --cluster-name ${{ inputs.cluster-name }}
-            --kubeconfig-source-file ${{ inputs.kubeconfig-source-file }}
-            --vault-env-file ${{ inputs.vault-env-file }}
-            --sops-key env:SOPS_AGE_KEY
-            --auth-name ${{ inputs.auth-name }}
-            --namespace ${{ inputs.namespace }}
-            --token-policies ${{ inputs.token-policies }}
-            --token-ttl ${{ inputs.token-ttl }}
-            ${{ inputs.reviewer-name && format('--reviewer-name {0}', inputs.reviewer-name) || '' }}
-            ${{ inputs.reviewer-namespace && format('--reviewer-namespace {0}', inputs.reviewer-namespace) || '' }}
-            ${{ inputs.bound-service-account-names && format('--bound-service-account-names {0}', inputs.bound-service-account-names) || '' }}
-            ${{ inputs.bound-service-account-namespaces && format('--bound-service-account-namespaces {0}', inputs.bound-service-account-namespaces) || '' }}
-            --cache-buster ${{ github.run_id }}-${{ github.run_attempt }}
-          cloud-token: ${{ secrets.DAGGER_CLOUD_TOKEN }}
+        shell: bash
+        run: >-
+          dagger --progress plain call
+          -m github.com/stuttgart-things/blueprints/argocd@${{ inputs.argocd-module-version }}
+          create-vault-kubernetes-auth
+          --cluster-name ${{ inputs.cluster-name }}
+          --kubeconfig-source-file ${{ inputs.kubeconfig-source-file }}
+          --vault-env-file ${{ inputs.vault-env-file }}
+          --sops-key env://SOPS_AGE_KEY
+          --auth-name ${{ inputs.auth-name }}
+          --namespace ${{ inputs.namespace }}
+          --token-policies ${{ inputs.token-policies }}
+          --token-ttl ${{ inputs.token-ttl }}
+          ${{ inputs.reviewer-name && format('--reviewer-name {0}', inputs.reviewer-name) || '' }}
+          ${{ inputs.reviewer-namespace && format('--reviewer-namespace {0}', inputs.reviewer-namespace) || '' }}
+          ${{ inputs.bound-service-account-names && format('--bound-service-account-names {0}', inputs.bound-service-account-names) || '' }}
+          ${{ inputs.bound-service-account-namespaces && format('--bound-service-account-namespaces {0}', inputs.bound-service-account-namespaces) || '' }}
+          --cache-buster ${{ github.run_id }}-${{ github.run_attempt }}

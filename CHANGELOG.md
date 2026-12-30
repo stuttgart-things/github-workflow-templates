@@ -3,6 +3,34 @@
 Semver; what counts as major / minor / patch is in the README ("Versioning").
 Consumers pin `@<sha> # vX.Y.Z`; Renovate proposes the bumps.
 
+## Unreleased
+
+Breaking (major, v3.0.0): the templates run on Dagger 1.0.
+
+- `dagger-version` defaults to `1.0.0`, the modules of `stuttgart-things/dagger`
+  to `v1.0.0` and those of `stuttgart-things/blueprints` to `v4.0.0`.
+  `call-terraform-vault` stays on blueprints `v1.85.0`, whose functions were
+  removed later; it works with Dagger 1.0.
+- Migration: **remove a `dagger-version` override of 0.21**, together with
+  overrides of module versions. A template that gets an older Dagger than its
+  module needs now stops with a message that says so. To stay on 0.21, stay on
+  template v2.2.0.
+- Secrets are passed to Dagger as `env://NAME`. If you pass your own
+  `dagger-module` or module version, it has to work with Dagger 1.0.
+- The templates call Dagger directly instead of through
+  `dagger/dagger-for-github`. The action (v8.4.1) runs `dagger --silent
+  version`, which Dagger 1.0 rejects: the second Dagger step of a job, and
+  every one on a runner with Dagger 1.0 installed, failed.
+- `call-ansible-collection` uses `call-release-artifact` from its own commit
+  instead of an older pinned copy.
+- `call-repository-linting`: `validate-multiple-technologies` fails if an
+  enabled linter cannot run.
+- `call-argocd-bootstrap`, `call-create-vault-issuer`,
+  `call-create-vault-k8s-auth` and `call-flux-bootstrap`: a failed `kubectl`
+  call now fails the job.
+- `call-dagger-trivy-image-scan`: scans no longer come from the cache, so the
+  gate of `fail-on-finding` takes a second scan.
+
 ## v2.2.0 (2026-12-24)
 
 - `call-ko-build` (minor): new optional input `push-timeout-minutes` (default

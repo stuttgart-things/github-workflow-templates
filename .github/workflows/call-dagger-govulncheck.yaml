@@ -11,10 +11,10 @@ on:
         type: string
         description: "Directory containing Go source to scan (passed as --src)"
       dagger-module:
-        default: "github.com/stuttgart-things/dagger/go@v0.141.1"
+        default: "github.com/stuttgart-things/dagger/go@v1.0.0"
         type: string
       dagger-version:
-        default: "0.21.12"
+        default: "1.0.0"
         type: string
       govulncheck-version:
         default: "v1.7.0"
@@ -77,7 +77,7 @@ jobs:
     runs-on: ${{ inputs.runs-on }}
     continue-on-error: ${{ inputs.continue-on-error }}
     steps:
-      - name: Validate inputs handed to dagger-for-github
+      - name: Validate inputs handed to Dagger
         shell: bash
         env:
           CHECK_PLAIN_DAGGER_MODULE: ${{ inputs.dagger-module }}
@@ -89,8 +89,8 @@ jobs:
           CHECK_PLAIN_REPORT_FILE: ${{ inputs.report-file }}
           CHECK_PLAIN_WORKING_DIRECTORY: ${{ inputs.working-directory }}
         run: |
-          # dagger/dagger-for-github pastes args, call and version into its own
-          # bash script text, unquoted. A quote, $( ), backtick, ;, |, &, <, >, \
+          # The dagger steps below paste these inputs into their bash script
+          # text, unquoted. A quote, $( ), backtick, ;, |, &, <, >, \
           # or a newline in any of these values would run as shell on the runner,
           # a space would split the value into more dagger arguments. Only plain
           # values get through:
@@ -136,7 +136,7 @@ jobs:
             for value in "${values[@]}"; do
               if [[ ! "$value" =~ $rule ]] || [[ "$value" == -* ]] ||
                  { [[ "$rule" == "$pattern" ]] && ! brace_ok "$value"; }; then
-                echo "::error::input '${input}' has a value that is not allowed to reach dagger-for-github (allowed: A-Z a-z 0-9 . _ / @ : = , + -$([[ "$rule" == "$pattern" ]] && echo ' { } * ? [ ], balanced braces without , or .. inside'); must not start with -)"
+                echo "::error::input '${input}' has a value that is not allowed to reach dagger (allowed: A-Z a-z 0-9 . _ / @ : = , + -$([[ "$rule" == "$pattern" ]] && echo ' { } * ? [ ], balanced braces without , or .. inside'); must not start with -)"
                 failed=1
               fi
             done
@@ -146,23 +146,46 @@ jobs:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
+      - name: Install Dagger CLI
+        shell: bash
+        env:
+          DAGGER_VERSION: ${{ inputs.dagger-version }}
+          DAGGER_MODULES: >-
+            ${{ inputs.dagger-module }}
+        run: |
+          version="${DAGGER_VERSION#v}"
+          # dagger v1 and blueprints v4 are the first releases that need Dagger 1.0.
+          # An older CLI only says that it cannot find the module.
+          for module in $DAGGER_MODULES; do
+            if [[ "$version" == 0.* && "$module" =~ stuttgart-things/(dagger/[a-z-]+@v[1-9]|blueprints/[a-z-]+@v([4-9]|[1-9][0-9]+)\.) ]]; then
+              echo "::error title=dagger-version too old for the module::${module} needs Dagger 1.0 or later, but dagger-version is ${DAGGER_VERSION}. Drop the dagger-version override, or pin a module version for 0.21 as well."
+              exit 1
+            fi
+          done
+          if [[ "$(dagger version 2>/dev/null)" =~ v${version//./\\.}([^0-9.]|$) ]]; then
+            echo "Dagger ${version} is already installed"
+            exit 0
+          fi
+          curl -fsSL https://dl.dagger.io/dagger/install.sh \
+            | BIN_DIR="${RUNNER_TEMP}/bin" DAGGER_VERSION="${version}" sh
+          echo "${RUNNER_TEMP}/bin" >> "$GITHUB_PATH"
+
       # Two calls, not one. With --fail-on-finding the module returns an error,
       # so `export` is never reached and the report goes missing exactly when
       # somebody wants it. This pass writes the report; the pass below decides
       # the build.
       - name: Run govulncheck (report)
-        uses: dagger/dagger-for-github@27b130bf0f79a7f6fbbbe0fbca6760dc9bb40a77 # v8.4.1
-        with:
-          version: ${{ inputs.dagger-version }}
-          module: ${{ inputs.dagger-module }}
-          args: >-
-            govulncheck
-            --src ${{ inputs.working-directory }}
-            --govulncheck-version ${{ inputs.govulncheck-version }}
-            --go-version ${{ inputs.go-version }}
-            --format ${{ inputs.format }}
-            --no-cache=${{ inputs.no-cache }}
-            export --path ./${{ inputs.report-file }}
+        shell: bash
+        run: >-
+          dagger --progress plain call
+          -m ${{ inputs.dagger-module }}
+          govulncheck
+          --src ${{ inputs.working-directory }}
+          --govulncheck-version ${{ inputs.govulncheck-version }}
+          --go-version ${{ inputs.go-version }}
+          --format ${{ inputs.format }}
+          --no-cache=${{ inputs.no-cache }}
+          export --path ./${{ inputs.report-file }}
 
       # Before the gate: a failing gate must not take the report with it.
       - name: Upload report
@@ -177,14 +200,13 @@ jobs:
       # json, sarif and openvex exit 0 and expect the caller to parse.
       - name: Gate on reachable vulnerabilities
         if: ${{ inputs.fail-on-finding }}
-        uses: dagger/dagger-for-github@27b130bf0f79a7f6fbbbe0fbca6760dc9bb40a77 # v8.4.1
-        with:
-          version: ${{ inputs.dagger-version }}
-          module: ${{ inputs.dagger-module }}
-          args: >-
-            govulncheck
-            --src ${{ inputs.working-directory }}
-            --govulncheck-version ${{ inputs.govulncheck-version }}
-            --go-version ${{ inputs.go-version }}
-            --format text
-            --fail-on-finding=true
+        shell: bash
+        run: >-
+          dagger --progress plain call
+          -m ${{ inputs.dagger-module }}
+          govulncheck
+          --src ${{ inputs.working-directory }}
+          --govulncheck-version ${{ inputs.govulncheck-version }}
+          --go-version ${{ inputs.go-version }}
+          --format text
+          --fail-on-finding=true
