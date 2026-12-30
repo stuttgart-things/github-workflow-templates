@@ -3,9 +3,9 @@
 Semver; what counts as major / minor / patch is in the README ("Versioning").
 Consumers pin `@<sha> # vX.Y.Z`; Renovate proposes the bumps.
 
-## Unreleased
+## v3.0.0 (2026-12-30)
 
-Breaking (major, v3.0.0): the templates run on Dagger 1.0.
+Breaking: the templates run on Dagger 1.0.
 
 - `dagger-version` defaults to `1.0.0`, the modules of `stuttgart-things/dagger`
   to `v1.0.0` and those of `stuttgart-things/blueprints` to `v4.0.0`.
