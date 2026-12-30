@@ -27,10 +27,10 @@ on:
         default: "true"
         type: string
       dagger-module:
-        default: "github.com/stuttgart-things/dagger/go@v0.141.1"
+        default: "github.com/stuttgart-things/dagger/go@v1.0.0"
         type: string
       dagger-version:
-        default: "0.21.12"
+        default: "1.0.0"
         type: string
       image-ref-artifact:
         default: ""
@@ -59,12 +59,28 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Install Dagger CLI
+        shell: bash
         env:
           DAGGER_VERSION: ${{ inputs.dagger-version }}
+          DAGGER_MODULES: >-
+            ${{ inputs.dagger-module }}
         run: |
+          version="${DAGGER_VERSION#v}"
+          # dagger v1 and blueprints v4 are the first releases that need Dagger 1.0.
+          # An older CLI only says that it cannot find the module.
+          for module in $DAGGER_MODULES; do
+            if [[ "$version" == 0.* && "$module" =~ stuttgart-things/(dagger/[a-z-]+@v[1-9]|blueprints/[a-z-]+@v([4-9]|[1-9][0-9]+)\.) ]]; then
+              echo "::error title=dagger-version too old for the module::${module} needs Dagger 1.0 or later, but dagger-version is ${DAGGER_VERSION}. Drop the dagger-version override, or pin a module version for 0.21 as well."
+              exit 1
+            fi
+          done
+          if [[ "$(dagger version 2>/dev/null)" =~ v${version//./\\.}([^0-9.]|$) ]]; then
+            echo "Dagger ${version} is already installed"
+            exit 0
+          fi
           curl -fsSL https://dl.dagger.io/dagger/install.sh \
-            | BIN_DIR=$HOME/.local/bin DAGGER_VERSION="${DAGGER_VERSION}" sh
-          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+            | BIN_DIR="${RUNNER_TEMP}/bin" DAGGER_VERSION="${version}" sh
+          echo "${RUNNER_TEMP}/bin" >> "$GITHUB_PATH"
 
       - name: Build and push image
         id: ko
@@ -85,7 +101,7 @@ jobs:
             --ko-version "${KO_VERSION}" \
             --push "${PUSH}" \
             --token-name GITHUB_TOKEN \
-            --token env:GITHUB_TOKEN)
+            --token env://GITHUB_TOKEN)
           echo "image-ref=$REF" >> "$GITHUB_OUTPUT"
           echo "Built: $REF"
 

@@ -49,6 +49,10 @@ CHANGELOG.md for the migration):
 | `call-comment-preview-url` | `argocd-base-url` (Argo CD UI hostname, no scheme) |
 | `call-create-vault-issuer` | `pki-role` (Vault PKI role name) |
 
+**Since v3.0.0 the templates need Dagger 1.0.** Do not set `dagger-version` to
+0.21; to stay on 0.21, stay on v2.2.0. `this-test-templates.yaml` runs the
+templates that work without secrets on the fixtures in `tests/`.
+
 Releasing: add the entry under `Unreleased` in CHANGELOG.md with each PR.
 To release, move it under the new version and run
 `gh release create vX.Y.Z --target <merge sha> --notes-file <entry>`.

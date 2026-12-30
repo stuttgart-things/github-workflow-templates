@@ -22,11 +22,11 @@ on:
         type: string
       crane-module-version:
         # renovate: datasource=github-releases depName=stuttgart-things/dagger
-        default: v0.141.1
+        default: v1.0.0
         type: string
         description: "Version of github.com/stuttgart-things/dagger/crane module"
       dagger-version:
-        default: "0.21.12"
+        default: "1.0.0"
         type: string
       dagger-action-version:
         default: v8.4.1
@@ -45,7 +45,7 @@ jobs:
     runs-on: ${{ inputs.runs-on }}
 
     steps:
-      - name: Validate inputs handed to dagger-for-github
+      - name: Validate inputs handed to Dagger
         shell: bash
         env:
           CHECK_PLAIN_CRANE_MODULE_VERSION: ${{ inputs.crane-module-version }}
@@ -55,8 +55,8 @@ jobs:
           CHECK_PLAIN_TARGET_IMAGE: ${{ inputs.target-image }}
           CHECK_PLAIN_TARGET_REGISTRY: ${{ inputs.target-registry }}
         run: |
-          # dagger/dagger-for-github pastes args, call and version into its own
-          # bash script text, unquoted. A quote, $( ), backtick, ;, |, &, <, >, \
+          # The dagger steps below paste these inputs into their bash script
+          # text, unquoted. A quote, $( ), backtick, ;, |, &, <, >, \
           # or a newline in any of these values would run as shell on the runner,
           # a space would split the value into more dagger arguments. Only plain
           # values get through:
@@ -102,7 +102,7 @@ jobs:
             for value in "${values[@]}"; do
               if [[ ! "$value" =~ $rule ]] || [[ "$value" == -* ]] ||
                  { [[ "$rule" == "$pattern" ]] && ! brace_ok "$value"; }; then
-                echo "::error::input '${input}' has a value that is not allowed to reach dagger-for-github (allowed: A-Z a-z 0-9 . _ / @ : = , + -$([[ "$rule" == "$pattern" ]] && echo ' { } * ? [ ], balanced braces without , or .. inside'); must not start with -)"
+                echo "::error::input '${input}' has a value that is not allowed to reach dagger (allowed: A-Z a-z 0-9 . _ / @ : = , + -$([[ "$rule" == "$pattern" ]] && echo ' { } * ? [ ], balanced braces without , or .. inside'); must not start with -)"
                 failed=1
               fi
             done
@@ -112,22 +112,45 @@ jobs:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      - name: Copy image with crane
-        uses: dagger/dagger-for-github@27b130bf0f79a7f6fbbbe0fbca6760dc9bb40a77 # v8.4.1
-        with:
-          version: ${{ inputs.dagger-version }}
-          module: github.com/stuttgart-things/dagger/crane@${{ inputs.crane-module-version }}
-          call: >-
-            copy
-            --source ${{ inputs.source-image }}
-            --target ${{ inputs.target-image }}
-            --target-registry ${{ inputs.target-registry }}
-            --target-username ${{ github.actor }}
-            --target-password env://REGISTRY_PASSWORD
-            --platform ${{ inputs.platform }}
-          cloud-token: ${{ secrets.dagger-cloud-token }}
+      - name: Install Dagger CLI
+        shell: bash
         env:
+          DAGGER_VERSION: ${{ inputs.dagger-version }}
+          DAGGER_MODULES: >-
+            github.com/stuttgart-things/dagger/crane@${{ inputs.crane-module-version }}
+        run: |
+          version="${DAGGER_VERSION#v}"
+          # dagger v1 and blueprints v4 are the first releases that need Dagger 1.0.
+          # An older CLI only says that it cannot find the module.
+          for module in $DAGGER_MODULES; do
+            if [[ "$version" == 0.* && "$module" =~ stuttgart-things/(dagger/[a-z-]+@v[1-9]|blueprints/[a-z-]+@v([4-9]|[1-9][0-9]+)\.) ]]; then
+              echo "::error title=dagger-version too old for the module::${module} needs Dagger 1.0 or later, but dagger-version is ${DAGGER_VERSION}. Drop the dagger-version override, or pin a module version for 0.21 as well."
+              exit 1
+            fi
+          done
+          if [[ "$(dagger version 2>/dev/null)" =~ v${version//./\\.}([^0-9.]|$) ]]; then
+            echo "Dagger ${version} is already installed"
+            exit 0
+          fi
+          curl -fsSL https://dl.dagger.io/dagger/install.sh \
+            | BIN_DIR="${RUNNER_TEMP}/bin" DAGGER_VERSION="${version}" sh
+          echo "${RUNNER_TEMP}/bin" >> "$GITHUB_PATH"
+
+      - name: Copy image with crane
+        env:
+          DAGGER_CLOUD_TOKEN: ${{ secrets.dagger-cloud-token }}
           REGISTRY_PASSWORD: ${{ secrets.GITHUB_TOKEN }}
+        shell: bash
+        run: >-
+          dagger --progress plain call
+          -m github.com/stuttgart-things/dagger/crane@${{ inputs.crane-module-version }}
+          copy
+          --source ${{ inputs.source-image }}
+          --target ${{ inputs.target-image }}
+          --target-registry ${{ inputs.target-registry }}
+          --target-username ${{ github.actor }}
+          --target-password env://REGISTRY_PASSWORD
+          --platform ${{ inputs.platform }}
 
       - name: Summary
         env:

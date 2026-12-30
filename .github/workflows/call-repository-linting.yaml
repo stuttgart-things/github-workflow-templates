@@ -30,7 +30,7 @@ on:
           crash-loop when the legacy nat table is not available (dagger/dagger#11607).
         required: false
         type: string
-        default: "0.21.12"
+        default: "1.0.0"
       engine-start-timeout:
         description: "Seconds to wait for the Dagger engine to come up before failing"
         required: false
@@ -41,12 +41,12 @@ on:
           Version of github.com/stuttgart-things/blueprints/repository-linting.
           Leave it unset to follow the template default. Overrides older than
           v3 are outdated (#234). A module also needs a Dagger engine >= its
-          dagger.json engineVersion (v3.12.x: v0.21.9), so an override of
+          engineVersion (v3.12.x: v0.21.9, v4: v1.0.0), so an override of
           dagger-version must match it.
         required: false
         type: string
         # renovate: datasource=github-releases depName=stuttgart-things/blueprints
-        default: v3.12.2
+        default: v4.0.0
       environment-name:
         required: false
         type: string
@@ -85,7 +85,7 @@ jobs:
     runs-on: ${{ inputs.runs-on }}
     environment: ${{ inputs.environment-name }}
     steps:
-      - name: Validate inputs handed to dagger-for-github
+      - name: Validate inputs handed to Dagger
         shell: bash
         env:
           CHECK_PLAIN_APP_DIRECTORY: ${{ inputs.app-directory }}
@@ -98,8 +98,8 @@ jobs:
           CHECK_PLAIN_YAML_CONFIG_PATH: ${{ inputs.yaml-config-path }}
           CHECK_PLAIN_YAML_OUTPUT_FILE: ${{ inputs.yaml-output-file }}
         run: |
-          # dagger/dagger-for-github pastes args, call and version into its own
-          # bash script text, unquoted. A quote, $( ), backtick, ;, |, &, <, >, \
+          # The dagger steps below paste these inputs into their bash script
+          # text, unquoted. A quote, $( ), backtick, ;, |, &, <, >, \
           # or a newline in any of these values would run as shell on the runner,
           # a space would split the value into more dagger arguments. Only plain
           # values get through:
@@ -145,7 +145,7 @@ jobs:
             for value in "${values[@]}"; do
               if [[ ! "$value" =~ $rule ]] || [[ "$value" == -* ]] ||
                  { [[ "$rule" == "$pattern" ]] && ! brace_ok "$value"; }; then
-                echo "::error::input '${input}' has a value that is not allowed to reach dagger-for-github (allowed: A-Z a-z 0-9 . _ / @ : = , + -$([[ "$rule" == "$pattern" ]] && echo ' { } * ? [ ], balanced braces without , or .. inside'); must not start with -)"
+                echo "::error::input '${input}' has a value that is not allowed to reach dagger (allowed: A-Z a-z 0-9 . _ / @ : = , + -$([[ "$rule" == "$pattern" ]] && echo ' { } * ? [ ], balanced braces without , or .. inside'); must not start with -)"
                 failed=1
               fi
             done
@@ -159,9 +159,28 @@ jobs:
           ref: ${{ inputs.branch-name }}
 
       - name: Install Dagger CLI
-        uses: dagger/dagger-for-github@27b130bf0f79a7f6fbbbe0fbca6760dc9bb40a77 # v8.4.1
-        with:
-          version: ${{ inputs.dagger-version }}
+        shell: bash
+        env:
+          DAGGER_VERSION: ${{ inputs.dagger-version }}
+          DAGGER_MODULES: >-
+            github.com/stuttgart-things/blueprints/repository-linting@${{ inputs.dagger-module-version }}
+        run: |
+          version="${DAGGER_VERSION#v}"
+          # dagger v1 and blueprints v4 are the first releases that need Dagger 1.0.
+          # An older CLI only says that it cannot find the module.
+          for module in $DAGGER_MODULES; do
+            if [[ "$version" == 0.* && "$module" =~ stuttgart-things/(dagger/[a-z-]+@v[1-9]|blueprints/[a-z-]+@v([4-9]|[1-9][0-9]+)\.) ]]; then
+              echo "::error title=dagger-version too old for the module::${module} needs Dagger 1.0 or later, but dagger-version is ${DAGGER_VERSION}. Drop the dagger-version override, or pin a module version for 0.21 as well."
+              exit 1
+            fi
+          done
+          if [[ "$(dagger version 2>/dev/null)" =~ v${version//./\\.}([^0-9.]|$) ]]; then
+            echo "Dagger ${version} is already installed"
+            exit 0
+          fi
+          curl -fsSL https://dl.dagger.io/dagger/install.sh \
+            | BIN_DIR="${RUNNER_TEMP}/bin" DAGGER_VERSION="${version}" sh
+          echo "${RUNNER_TEMP}/bin" >> "$GITHUB_PATH"
 
       # Dagger engines < v0.19.11 hard-code iptables-legacy. On kernels where the
       # legacy nat table is not loaded (ubuntu-latest = Ubuntu 26.04, kernel 7.x)
@@ -214,8 +233,10 @@ jobs:
             exit 0
           fi
           # Best effort: without the file (network, tag layout) skip the check.
-          REQUIRED="$(curl -fsSL --max-time 20 "https://raw.githubusercontent.com/stuttgart-things/blueprints/${MODULE}/repository-linting/dagger.json" 2>/dev/null \
-            | sed -n 's/.*"engineVersion"[[:space:]]*:[[:space:]]*"v\{0,1\}\([^"]*\)".*/\1/p' | head -n1)"
+          # The file is dagger-module.toml since v4, dagger.json before.
+          BASE="https://raw.githubusercontent.com/stuttgart-things/blueprints/${MODULE}/repository-linting"
+          REQUIRED="$({ curl -fsSL --max-time 20 "${BASE}/dagger-module.toml" || curl -fsSL --max-time 20 "${BASE}/dagger.json"; } 2>/dev/null \
+            | sed -n 's/.*engineVersion"\{0,1\}[[:space:]]*[:=][[:space:]]*"v\{0,1\}\([^"]*\)".*/\1/p' | head -n1)"
           if [ -z "$REQUIRED" ]; then
             echo "engineVersion of repository-linting@${MODULE} not readable, skipping the engine check"
             exit 0
@@ -243,20 +264,18 @@ jobs:
           fi
 
       - name: Run repository linting
-        uses: dagger/dagger-for-github@27b130bf0f79a7f6fbbbe0fbca6760dc9bb40a77 # v8.4.1
-        with:
-          version: ${{ inputs.dagger-version }}
-          verb: call
-          module: github.com/stuttgart-things/blueprints/repository-linting@${{ inputs.dagger-module-version }}
-          args: >-
-            validate-multiple-technologies
-            --src ${{ inputs.app-directory }}
-            --yaml-config-path ${{ inputs.yaml-config-path }}
-            --yaml-output-file ${{ inputs.yaml-output-file }}
-            --markdown-config-path ${{ inputs.markdown-config-path }}
-            --markdown-output-file ${{ inputs.markdown-output-file }}
-            --merged-output-file ${{ inputs.merged-output-file }}
-            export --path ${{ inputs.output-file }}
+        shell: bash
+        run: >-
+          dagger --progress plain call
+          -m github.com/stuttgart-things/blueprints/repository-linting@${{ inputs.dagger-module-version }}
+          validate-multiple-technologies
+          --src ${{ inputs.app-directory }}
+          --yaml-config-path ${{ inputs.yaml-config-path }}
+          --yaml-output-file ${{ inputs.yaml-output-file }}
+          --markdown-config-path ${{ inputs.markdown-config-path }}
+          --markdown-output-file ${{ inputs.markdown-output-file }}
+          --merged-output-file ${{ inputs.merged-output-file }}
+          export --path ${{ inputs.output-file }}
 
       - name: Display linting results
         if: always()

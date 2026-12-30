@@ -18,12 +18,12 @@ on:
         required: false
         type: string
       dagger-version:
-        default: "0.21.12"
+        default: "1.0.0"
         required: false
         type: string
       dagger-module-version:
         # renovate: datasource=github-releases depName=stuttgart-things/dagger
-        default: v0.141.1
+        default: v1.0.0
         required: false
         type: string
       environment-name:
@@ -45,7 +45,7 @@ jobs:
     environment: ${{ inputs.environment-name }}
     continue-on-error: ${{ inputs.accept-linterrors }}
     steps:
-      - name: Validate inputs handed to dagger-for-github
+      - name: Validate inputs handed to Dagger
         shell: bash
         env:
           CHECK_PLAIN_DAGGER_MODULE_VERSION: ${{ inputs.dagger-module-version }}
@@ -53,8 +53,8 @@ jobs:
           CHECK_PLAIN_PYTHON_VERSION: ${{ inputs.python-version }}
           CHECK_PLAIN_RUFF_VERSION: ${{ inputs.ruff-version }}
         run: |
-          # dagger/dagger-for-github pastes args, call and version into its own
-          # bash script text, unquoted. A quote, $( ), backtick, ;, |, &, <, >, \
+          # The dagger steps below paste these inputs into their bash script
+          # text, unquoted. A quote, $( ), backtick, ;, |, &, <, >, \
           # or a newline in any of these values would run as shell on the runner,
           # a space would split the value into more dagger arguments. Only plain
           # values get through:
@@ -100,7 +100,7 @@ jobs:
             for value in "${values[@]}"; do
               if [[ ! "$value" =~ $rule ]] || [[ "$value" == -* ]] ||
                  { [[ "$rule" == "$pattern" ]] && ! brace_ok "$value"; }; then
-                echo "::error::input '${input}' has a value that is not allowed to reach dagger-for-github (allowed: A-Z a-z 0-9 . _ / @ : = , + -$([[ "$rule" == "$pattern" ]] && echo ' { } * ? [ ], balanced braces without , or .. inside'); must not start with -)"
+                echo "::error::input '${input}' has a value that is not allowed to reach dagger (allowed: A-Z a-z 0-9 . _ / @ : = , + -$([[ "$rule" == "$pattern" ]] && echo ' { } * ? [ ], balanced braces without , or .. inside'); must not start with -)"
                 failed=1
               fi
             done
@@ -110,24 +110,46 @@ jobs:
       - name: Checkout code
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
+      - name: Install Dagger CLI
+        shell: bash
+        env:
+          DAGGER_VERSION: ${{ inputs.dagger-version }}
+          DAGGER_MODULES: >-
+            github.com/stuttgart-things/dagger/python@${{ inputs.dagger-module-version }}
+        run: |
+          version="${DAGGER_VERSION#v}"
+          # dagger v1 and blueprints v4 are the first releases that need Dagger 1.0.
+          # An older CLI only says that it cannot find the module.
+          for module in $DAGGER_MODULES; do
+            if [[ "$version" == 0.* && "$module" =~ stuttgart-things/(dagger/[a-z-]+@v[1-9]|blueprints/[a-z-]+@v([4-9]|[1-9][0-9]+)\.) ]]; then
+              echo "::error title=dagger-version too old for the module::${module} needs Dagger 1.0 or later, but dagger-version is ${DAGGER_VERSION}. Drop the dagger-version override, or pin a module version for 0.21 as well."
+              exit 1
+            fi
+          done
+          if [[ "$(dagger version 2>/dev/null)" =~ v${version//./\\.}([^0-9.]|$) ]]; then
+            echo "Dagger ${version} is already installed"
+            exit 0
+          fi
+          curl -fsSL https://dl.dagger.io/dagger/install.sh \
+            | BIN_DIR="${RUNNER_TEMP}/bin" DAGGER_VERSION="${version}" sh
+          echo "${RUNNER_TEMP}/bin" >> "$GITHUB_PATH"
+
       - name: Lint python code
-        uses: dagger/dagger-for-github@27b130bf0f79a7f6fbbbe0fbca6760dc9bb40a77 # v8.4.1
-        with:
-          version: ${{ inputs.dagger-version }}
-          verb: call
-          module: github.com/stuttgart-things/dagger/python@${{ inputs.dagger-module-version }}
-          args: >-
-            lint
-            --src .
-            --python-version ${{ inputs.python-version }}
-            --ruff-version ${{ inputs.ruff-version }}
+        shell: bash
+        run: >-
+          dagger --progress plain call
+          -m github.com/stuttgart-things/dagger/python@${{ inputs.dagger-module-version }}
+          lint
+          --src .
+          --python-version ${{ inputs.python-version }}
+          --ruff-version ${{ inputs.ruff-version }}
 
   Format-Check-Python:
     runs-on: ${{ inputs.runs-on }}
     environment: ${{ inputs.environment-name }}
     continue-on-error: ${{ inputs.accept-linterrors }}
     steps:
-      - name: Validate inputs handed to dagger-for-github
+      - name: Validate inputs handed to Dagger
         shell: bash
         env:
           CHECK_PLAIN_DAGGER_MODULE_VERSION: ${{ inputs.dagger-module-version }}
@@ -135,8 +157,8 @@ jobs:
           CHECK_PLAIN_PYTHON_VERSION: ${{ inputs.python-version }}
           CHECK_PLAIN_RUFF_VERSION: ${{ inputs.ruff-version }}
         run: |
-          # dagger/dagger-for-github pastes args, call and version into its own
-          # bash script text, unquoted. A quote, $( ), backtick, ;, |, &, <, >, \
+          # The dagger steps below paste these inputs into their bash script
+          # text, unquoted. A quote, $( ), backtick, ;, |, &, <, >, \
           # or a newline in any of these values would run as shell on the runner,
           # a space would split the value into more dagger arguments. Only plain
           # values get through:
@@ -182,7 +204,7 @@ jobs:
             for value in "${values[@]}"; do
               if [[ ! "$value" =~ $rule ]] || [[ "$value" == -* ]] ||
                  { [[ "$rule" == "$pattern" ]] && ! brace_ok "$value"; }; then
-                echo "::error::input '${input}' has a value that is not allowed to reach dagger-for-github (allowed: A-Z a-z 0-9 . _ / @ : = , + -$([[ "$rule" == "$pattern" ]] && echo ' { } * ? [ ], balanced braces without , or .. inside'); must not start with -)"
+                echo "::error::input '${input}' has a value that is not allowed to reach dagger (allowed: A-Z a-z 0-9 . _ / @ : = , + -$([[ "$rule" == "$pattern" ]] && echo ' { } * ? [ ], balanced braces without , or .. inside'); must not start with -)"
                 failed=1
               fi
             done
@@ -192,32 +214,54 @@ jobs:
       - name: Checkout code
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
+      - name: Install Dagger CLI
+        shell: bash
+        env:
+          DAGGER_VERSION: ${{ inputs.dagger-version }}
+          DAGGER_MODULES: >-
+            github.com/stuttgart-things/dagger/python@${{ inputs.dagger-module-version }}
+        run: |
+          version="${DAGGER_VERSION#v}"
+          # dagger v1 and blueprints v4 are the first releases that need Dagger 1.0.
+          # An older CLI only says that it cannot find the module.
+          for module in $DAGGER_MODULES; do
+            if [[ "$version" == 0.* && "$module" =~ stuttgart-things/(dagger/[a-z-]+@v[1-9]|blueprints/[a-z-]+@v([4-9]|[1-9][0-9]+)\.) ]]; then
+              echo "::error title=dagger-version too old for the module::${module} needs Dagger 1.0 or later, but dagger-version is ${DAGGER_VERSION}. Drop the dagger-version override, or pin a module version for 0.21 as well."
+              exit 1
+            fi
+          done
+          if [[ "$(dagger version 2>/dev/null)" =~ v${version//./\\.}([^0-9.]|$) ]]; then
+            echo "Dagger ${version} is already installed"
+            exit 0
+          fi
+          curl -fsSL https://dl.dagger.io/dagger/install.sh \
+            | BIN_DIR="${RUNNER_TEMP}/bin" DAGGER_VERSION="${version}" sh
+          echo "${RUNNER_TEMP}/bin" >> "$GITHUB_PATH"
+
       - name: Check python formatting
-        uses: dagger/dagger-for-github@27b130bf0f79a7f6fbbbe0fbca6760dc9bb40a77 # v8.4.1
-        with:
-          version: ${{ inputs.dagger-version }}
-          verb: call
-          module: github.com/stuttgart-things/dagger/python@${{ inputs.dagger-module-version }}
-          args: >-
-            format-check
-            --src .
-            --python-version ${{ inputs.python-version }}
-            --ruff-version ${{ inputs.ruff-version }}
+        shell: bash
+        run: >-
+          dagger --progress plain call
+          -m github.com/stuttgart-things/dagger/python@${{ inputs.dagger-module-version }}
+          format-check
+          --src .
+          --python-version ${{ inputs.python-version }}
+          --ruff-version ${{ inputs.ruff-version }}
 
   Test-Python:
     runs-on: ${{ inputs.runs-on }}
     environment: ${{ inputs.environment-name }}
     continue-on-error: ${{ inputs.accept-failedtests }}
     steps:
-      - name: Validate inputs handed to dagger-for-github
+      - name: Validate inputs handed to Dagger
         shell: bash
         env:
           CHECK_PLAIN_DAGGER_MODULE_VERSION: ${{ inputs.dagger-module-version }}
           CHECK_PLAIN_DAGGER_VERSION: ${{ inputs.dagger-version }}
           CHECK_PLAIN_PYTHON_VERSION: ${{ inputs.python-version }}
         run: |
-          # dagger/dagger-for-github pastes args, call and version into its own
-          # bash script text, unquoted. A quote, $( ), backtick, ;, |, &, <, >, \
+          # The dagger steps below paste these inputs into their bash script
+          # text, unquoted. A quote, $( ), backtick, ;, |, &, <, >, \
           # or a newline in any of these values would run as shell on the runner,
           # a space would split the value into more dagger arguments. Only plain
           # values get through:
@@ -263,7 +307,7 @@ jobs:
             for value in "${values[@]}"; do
               if [[ ! "$value" =~ $rule ]] || [[ "$value" == -* ]] ||
                  { [[ "$rule" == "$pattern" ]] && ! brace_ok "$value"; }; then
-                echo "::error::input '${input}' has a value that is not allowed to reach dagger-for-github (allowed: A-Z a-z 0-9 . _ / @ : = , + -$([[ "$rule" == "$pattern" ]] && echo ' { } * ? [ ], balanced braces without , or .. inside'); must not start with -)"
+                echo "::error::input '${input}' has a value that is not allowed to reach dagger (allowed: A-Z a-z 0-9 . _ / @ : = , + -$([[ "$rule" == "$pattern" ]] && echo ' { } * ? [ ], balanced braces without , or .. inside'); must not start with -)"
                 failed=1
               fi
             done
@@ -273,31 +317,53 @@ jobs:
       - name: Checkout code
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
+      - name: Install Dagger CLI
+        shell: bash
+        env:
+          DAGGER_VERSION: ${{ inputs.dagger-version }}
+          DAGGER_MODULES: >-
+            github.com/stuttgart-things/dagger/python@${{ inputs.dagger-module-version }}
+        run: |
+          version="${DAGGER_VERSION#v}"
+          # dagger v1 and blueprints v4 are the first releases that need Dagger 1.0.
+          # An older CLI only says that it cannot find the module.
+          for module in $DAGGER_MODULES; do
+            if [[ "$version" == 0.* && "$module" =~ stuttgart-things/(dagger/[a-z-]+@v[1-9]|blueprints/[a-z-]+@v([4-9]|[1-9][0-9]+)\.) ]]; then
+              echo "::error title=dagger-version too old for the module::${module} needs Dagger 1.0 or later, but dagger-version is ${DAGGER_VERSION}. Drop the dagger-version override, or pin a module version for 0.21 as well."
+              exit 1
+            fi
+          done
+          if [[ "$(dagger version 2>/dev/null)" =~ v${version//./\\.}([^0-9.]|$) ]]; then
+            echo "Dagger ${version} is already installed"
+            exit 0
+          fi
+          curl -fsSL https://dl.dagger.io/dagger/install.sh \
+            | BIN_DIR="${RUNNER_TEMP}/bin" DAGGER_VERSION="${version}" sh
+          echo "${RUNNER_TEMP}/bin" >> "$GITHUB_PATH"
+
       - name: Test python code
-        uses: dagger/dagger-for-github@27b130bf0f79a7f6fbbbe0fbca6760dc9bb40a77 # v8.4.1
-        with:
-          version: ${{ inputs.dagger-version }}
-          verb: call
-          module: github.com/stuttgart-things/dagger/python@${{ inputs.dagger-module-version }}
-          args: >-
-            test
-            --src .
-            --python-version ${{ inputs.python-version }}
+        shell: bash
+        run: >-
+          dagger --progress plain call
+          -m github.com/stuttgart-things/dagger/python@${{ inputs.dagger-module-version }}
+          test
+          --src .
+          --python-version ${{ inputs.python-version }}
 
   Security-Scan-Python:
     runs-on: ${{ inputs.runs-on }}
     environment: ${{ inputs.environment-name }}
     continue-on-error: true
     steps:
-      - name: Validate inputs handed to dagger-for-github
+      - name: Validate inputs handed to Dagger
         shell: bash
         env:
           CHECK_PLAIN_DAGGER_MODULE_VERSION: ${{ inputs.dagger-module-version }}
           CHECK_PLAIN_DAGGER_VERSION: ${{ inputs.dagger-version }}
           CHECK_PLAIN_PYTHON_VERSION: ${{ inputs.python-version }}
         run: |
-          # dagger/dagger-for-github pastes args, call and version into its own
-          # bash script text, unquoted. A quote, $( ), backtick, ;, |, &, <, >, \
+          # The dagger steps below paste these inputs into their bash script
+          # text, unquoted. A quote, $( ), backtick, ;, |, &, <, >, \
           # or a newline in any of these values would run as shell on the runner,
           # a space would split the value into more dagger arguments. Only plain
           # values get through:
@@ -343,7 +409,7 @@ jobs:
             for value in "${values[@]}"; do
               if [[ ! "$value" =~ $rule ]] || [[ "$value" == -* ]] ||
                  { [[ "$rule" == "$pattern" ]] && ! brace_ok "$value"; }; then
-                echo "::error::input '${input}' has a value that is not allowed to reach dagger-for-github (allowed: A-Z a-z 0-9 . _ / @ : = , + -$([[ "$rule" == "$pattern" ]] && echo ' { } * ? [ ], balanced braces without , or .. inside'); must not start with -)"
+                echo "::error::input '${input}' has a value that is not allowed to reach dagger (allowed: A-Z a-z 0-9 . _ / @ : = , + -$([[ "$rule" == "$pattern" ]] && echo ' { } * ? [ ], balanced braces without , or .. inside'); must not start with -)"
                 failed=1
               fi
             done
@@ -353,13 +419,35 @@ jobs:
       - name: Checkout code
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
+      - name: Install Dagger CLI
+        shell: bash
+        env:
+          DAGGER_VERSION: ${{ inputs.dagger-version }}
+          DAGGER_MODULES: >-
+            github.com/stuttgart-things/dagger/python@${{ inputs.dagger-module-version }}
+        run: |
+          version="${DAGGER_VERSION#v}"
+          # dagger v1 and blueprints v4 are the first releases that need Dagger 1.0.
+          # An older CLI only says that it cannot find the module.
+          for module in $DAGGER_MODULES; do
+            if [[ "$version" == 0.* && "$module" =~ stuttgart-things/(dagger/[a-z-]+@v[1-9]|blueprints/[a-z-]+@v([4-9]|[1-9][0-9]+)\.) ]]; then
+              echo "::error title=dagger-version too old for the module::${module} needs Dagger 1.0 or later, but dagger-version is ${DAGGER_VERSION}. Drop the dagger-version override, or pin a module version for 0.21 as well."
+              exit 1
+            fi
+          done
+          if [[ "$(dagger version 2>/dev/null)" =~ v${version//./\\.}([^0-9.]|$) ]]; then
+            echo "Dagger ${version} is already installed"
+            exit 0
+          fi
+          curl -fsSL https://dl.dagger.io/dagger/install.sh \
+            | BIN_DIR="${RUNNER_TEMP}/bin" DAGGER_VERSION="${version}" sh
+          echo "${RUNNER_TEMP}/bin" >> "$GITHUB_PATH"
+
       - name: Security scan python code
-        uses: dagger/dagger-for-github@27b130bf0f79a7f6fbbbe0fbca6760dc9bb40a77 # v8.4.1
-        with:
-          version: ${{ inputs.dagger-version }}
-          verb: call
-          module: github.com/stuttgart-things/dagger/python@${{ inputs.dagger-module-version }}
-          args: >-
-            security-scan
-            --src .
-            --python-version ${{ inputs.python-version }}
+        shell: bash
+        run: >-
+          dagger --progress plain call
+          -m github.com/stuttgart-things/dagger/python@${{ inputs.dagger-module-version }}
+          security-scan
+          --src .
+          --python-version ${{ inputs.python-version }}

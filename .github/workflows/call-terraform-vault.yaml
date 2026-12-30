@@ -44,7 +44,7 @@ on:
       dagger-version:
         required: false
         type: string
-        default: "0.21.12"
+        default: "1.0.0"
       blueprints-version:
         required: false
         type: string
@@ -54,7 +54,7 @@ on:
         required: false
         type: string
         # renovate: datasource=github-releases depName=stuttgart-things/dagger
-        default: v0.141.1
+        default: v1.0.0
       terraform-version:
         required: false
         type: string
@@ -141,7 +141,7 @@ jobs:
     name: Validate executor/operation combination
     runs-on: ${{ inputs.runs-on }}
     steps:
-      - name: Validate inputs handed to dagger-for-github
+      - name: Validate inputs handed to Dagger
         shell: bash
         env:
           CHECK_PLAIN_BLUEPRINTS_VERSION: ${{ inputs.blueprints-version }}
@@ -154,8 +154,8 @@ jobs:
           CHECK_PLAIN_TERRAFORM_DIR: ${{ inputs.terraform-dir }}
           CHECK_PLAIN_TFVARS_TEMPLATE: ${{ inputs.tfvars-template }}
         run: |
-          # dagger/dagger-for-github pastes args, call and version into its own
-          # bash script text, unquoted. A quote, $( ), backtick, ;, |, &, <, >, \
+          # The dagger steps below paste these inputs into their bash script
+          # text, unquoted. A quote, $( ), backtick, ;, |, &, <, >, \
           # or a newline in any of these values would run as shell on the runner,
           # a space would split the value into more dagger arguments. Only plain
           # values get through:
@@ -201,7 +201,7 @@ jobs:
             for value in "${values[@]}"; do
               if [[ ! "$value" =~ $rule ]] || [[ "$value" == -* ]] ||
                  { [[ "$rule" == "$pattern" ]] && ! brace_ok "$value"; }; then
-                echo "::error::input '${input}' has a value that is not allowed to reach dagger-for-github (allowed: A-Z a-z 0-9 . _ / @ : = , + -$([[ "$rule" == "$pattern" ]] && echo ' { } * ? [ ], balanced braces without , or .. inside'); must not start with -)"
+                echo "::error::input '${input}' has a value that is not allowed to reach dagger (allowed: A-Z a-z 0-9 . _ / @ : = , + -$([[ "$rule" == "$pattern" ]] && echo ' { } * ? [ ], balanced braces without , or .. inside'); must not start with -)"
                 failed=1
               fi
             done
@@ -240,11 +240,30 @@ jobs:
           terraform_version: ${{ inputs.terraform-version }}
           terraform_wrapper: false
 
-      - name: Setup Dagger CLI
-        uses: dagger/dagger-for-github@27b130bf0f79a7f6fbbbe0fbca6760dc9bb40a77 # v8.4.1
-        with:
-          version: ${{ inputs.dagger-version }}
-          cloud-token: ${{ secrets.DAGGER_CLOUD_TOKEN }}
+      - name: Install Dagger CLI
+        shell: bash
+        env:
+          DAGGER_VERSION: ${{ inputs.dagger-version }}
+          DAGGER_MODULES: >-
+            github.com/stuttgart-things/dagger/sops@${{ inputs.sops-module-version }}
+            github.com/stuttgart-things/blueprints/configuration@${{ inputs.blueprints-version }}
+        run: |
+          version="${DAGGER_VERSION#v}"
+          # dagger v1 and blueprints v4 are the first releases that need Dagger 1.0.
+          # An older CLI only says that it cannot find the module.
+          for module in $DAGGER_MODULES; do
+            if [[ "$version" == 0.* && "$module" =~ stuttgart-things/(dagger/[a-z-]+@v[1-9]|blueprints/[a-z-]+@v([4-9]|[1-9][0-9]+)\.) ]]; then
+              echo "::error title=dagger-version too old for the module::${module} needs Dagger 1.0 or later, but dagger-version is ${DAGGER_VERSION}. Drop the dagger-version override, or pin a module version for 0.21 as well."
+              exit 1
+            fi
+          done
+          if [[ "$(dagger version 2>/dev/null)" =~ v${version//./\\.}([^0-9.]|$) ]]; then
+            echo "Dagger ${version} is already installed"
+            exit 0
+          fi
+          curl -fsSL https://dl.dagger.io/dagger/install.sh \
+            | BIN_DIR="${RUNNER_TEMP}/bin" DAGGER_VERSION="${version}" sh
+          echo "${RUNNER_TEMP}/bin" >> "$GITHUB_PATH"
 
       - name: Decrypt kubeconfig + render secrets JSON (silent)
         shell: bash
@@ -256,7 +275,7 @@ jobs:
           set -eo pipefail
           dagger call -m "github.com/stuttgart-things/dagger/sops@${SOPS_MODULE_VERSION}" \
             decrypt \
-            --age-key env:SOPS_AGE_KEY \
+            --age-key env://SOPS_AGE_KEY \
             --encrypted-file "${KUBE_CONFIG_ENC}" \
             export --path /tmp/kubeconfig \
             >/dev/null 2>/tmp/dagger-kubeconfig.err || { echo "::error::kubeconfig decrypt failed"; tail -40 /tmp/dagger-kubeconfig.err; exit 1; }
@@ -264,7 +283,7 @@ jobs:
 
           dagger call -m "github.com/stuttgart-things/blueprints/configuration@${BLUEPRINTS_VERSION}" \
             create-secrets-file \
-            --age-key env:SOPS_AGE_KEY \
+            --age-key env://SOPS_AGE_KEY \
             --encrypted-data-file "${ENCRYPTED_ENV}" \
             --template-file "${TFVARS_TEMPLATE}" \
             --encrypt=false \
@@ -373,25 +392,48 @@ jobs:
           fetch-depth: '0'
           ref: ${{ inputs.branch-name }}
 
-      - name: Render + SOPS-encrypt tfvars JSON into terraform dir
-        uses: dagger/dagger-for-github@27b130bf0f79a7f6fbbbe0fbca6760dc9bb40a77 # v8.4.1
+      - name: Install Dagger CLI
+        shell: bash
         env:
+          DAGGER_VERSION: ${{ inputs.dagger-version }}
+          DAGGER_MODULES: >-
+            github.com/stuttgart-things/dagger/sops@${{ inputs.sops-module-version }}
+            github.com/stuttgart-things/blueprints/configuration@${{ inputs.blueprints-version }}
+        run: |
+          version="${DAGGER_VERSION#v}"
+          # dagger v1 and blueprints v4 are the first releases that need Dagger 1.0.
+          # An older CLI only says that it cannot find the module.
+          for module in $DAGGER_MODULES; do
+            if [[ "$version" == 0.* && "$module" =~ stuttgart-things/(dagger/[a-z-]+@v[1-9]|blueprints/[a-z-]+@v([4-9]|[1-9][0-9]+)\.) ]]; then
+              echo "::error title=dagger-version too old for the module::${module} needs Dagger 1.0 or later, but dagger-version is ${DAGGER_VERSION}. Drop the dagger-version override, or pin a module version for 0.21 as well."
+              exit 1
+            fi
+          done
+          if [[ "$(dagger version 2>/dev/null)" =~ v${version//./\\.}([^0-9.]|$) ]]; then
+            echo "Dagger ${version} is already installed"
+            exit 0
+          fi
+          curl -fsSL https://dl.dagger.io/dagger/install.sh \
+            | BIN_DIR="${RUNNER_TEMP}/bin" DAGGER_VERSION="${version}" sh
+          echo "${RUNNER_TEMP}/bin" >> "$GITHUB_PATH"
+
+      - name: Render + SOPS-encrypt tfvars JSON into terraform dir
+        env:
+          DAGGER_CLOUD_TOKEN: ${{ secrets.DAGGER_CLOUD_TOKEN }}
           SOPS_AGE_KEY: ${{ secrets.SOPS_AGE_KEY }}
           AGE_PUB: ${{ secrets.AGE_PUB }}
-        with:
-          version: ${{ inputs.dagger-version }}
-          verb: call
-          module: github.com/stuttgart-things/blueprints/configuration@${{ inputs.blueprints-version }}
-          args: >-
-            create-secrets-file
-            --age-key env:SOPS_AGE_KEY
-            --age-recipient env:AGE_PUB
-            --encrypted-data-file ${{ env.ENCRYPTED_ENV }}
-            --template-file ${{ env.TFVARS_TEMPLATE }}
-            --encrypt=true
-            --file-extension json
-            export --path ${{ env.TF_DIR }}/terraform.tfvars.sops.json
-          cloud-token: ${{ secrets.DAGGER_CLOUD_TOKEN }}
+        shell: bash
+        run: >-
+          dagger --progress plain call
+          -m github.com/stuttgart-things/blueprints/configuration@${{ inputs.blueprints-version }}
+          create-secrets-file
+          --age-key env://SOPS_AGE_KEY
+          --age-recipient env://AGE_PUB
+          --encrypted-data-file ${{ env.ENCRYPTED_ENV }}
+          --template-file ${{ env.TFVARS_TEMPLATE }}
+          --encrypt=true
+          --file-extension json
+          export --path ${{ env.TF_DIR }}/terraform.tfvars.sops.json
 
       - name: Generate backend_override.tf
         shell: bash
@@ -409,20 +451,18 @@ jobs:
           EOF
 
       - name: Terraform ${{ inputs.operation }} via Dagger TerraformApply
-        uses: dagger/dagger-for-github@27b130bf0f79a7f6fbbbe0fbca6760dc9bb40a77 # v8.4.1
         env:
+          DAGGER_CLOUD_TOKEN: ${{ secrets.DAGGER_CLOUD_TOKEN }}
           SOPS_AGE_KEY: ${{ secrets.SOPS_AGE_KEY }}
-        with:
-          version: ${{ inputs.dagger-version }}
-          verb: call
-          module: github.com/stuttgart-things/blueprints/configuration@${{ inputs.blueprints-version }}
-          args: >-
-            terraform-apply
-            --terraform-dir ${{ env.TF_DIR }}
-            --sops-age-key env:SOPS_AGE_KEY
-            --encrypted-files terraform.tfvars.sops.json
-            --encrypted-kube-config ${{ env.KUBE_CONFIG_ENC }}
-            --kube-config-path ${{ env.CONTAINER_KUBECONFIG }}
-            --operation ${{ inputs.operation }}
-            --variables "cluster_name=${{ inputs.cluster-name }},kubeconfig_path=${{ env.CONTAINER_KUBECONFIG }}"
-          cloud-token: ${{ secrets.DAGGER_CLOUD_TOKEN }}
+        shell: bash
+        run: >-
+          dagger --progress plain call
+          -m github.com/stuttgart-things/blueprints/configuration@${{ inputs.blueprints-version }}
+          terraform-apply
+          --terraform-dir ${{ env.TF_DIR }}
+          --sops-age-key env://SOPS_AGE_KEY
+          --encrypted-files terraform.tfvars.sops.json
+          --encrypted-kube-config ${{ env.KUBE_CONFIG_ENC }}
+          --kube-config-path ${{ env.CONTAINER_KUBECONFIG }}
+          --operation ${{ inputs.operation }}
+          --variables "cluster_name=${{ inputs.cluster-name }},kubeconfig_path=${{ env.CONTAINER_KUBECONFIG }}"

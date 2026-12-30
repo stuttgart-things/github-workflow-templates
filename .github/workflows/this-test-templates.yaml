@@ -1,0 +1,61 @@
+---
+name: Test Dagger Templates
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+    branches:
+      - main
+
+permissions:
+  contents: read
+
+# Runs the templates that work without secrets, from the commit under test, on
+# the fixtures in tests/. A bump of dagger-version or of a module version that
+# breaks the calls shows here, not in the consuming repositories.
+jobs:
+  helm:
+    uses: ./.github/workflows/call-helm-verify.yaml
+    with:
+      runs-on: ubuntu-latest
+      chart-path: tests/helm
+
+  kcl:
+    uses: ./.github/workflows/call-kcl-validate.yaml
+    with:
+      module-dir: tests/kcl
+      flat-parameters: name=flat
+
+  json-schema:
+    uses: ./.github/workflows/call-validate-json-schema.yaml
+    with:
+      runs-on: ubuntu-latest
+      src: tests/schema
+
+  govulncheck:
+    uses: ./.github/workflows/call-dagger-govulncheck.yaml
+    with:
+      working-directory: tests/go
+      # Findings in the Go standard library are not what is tested here.
+      fail-on-finding: false
+
+  security-scan:
+    uses: ./.github/workflows/call-dagger-security-scan.yaml
+    with:
+      working-directory: tests/go
+
+  # Two dagger calls in one job: the report, then the gate.
+  trivy:
+    uses: ./.github/workflows/call-dagger-trivy-image-scan.yaml
+    with:
+      image-ref: gcr.io/distroless/static-debian12:nonroot
+      severity: CRITICAL
+      fail-on-finding: true
+
+  techdocs:
+    uses: ./.github/workflows/call-techdocs.yaml
+    with:
+      runs-on: ubuntu-latest
+      source-dir: tests/techdocs
+      catalog-file: tests/techdocs/catalog-info.yaml

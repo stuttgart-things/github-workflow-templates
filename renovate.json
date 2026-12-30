@@ -31,7 +31,7 @@
     },
     {
       "customType": "regex",
-      "description": "DAGGER CLI PIN, PASSED TO dagger/dagger-for-github",
+      "description": "DAGGER CLI PIN, USED BY THE INSTALL STEP",
       "fileMatch": [
         "^\\.github/workflows/[^/]+\\.ya?ml$"
       ],

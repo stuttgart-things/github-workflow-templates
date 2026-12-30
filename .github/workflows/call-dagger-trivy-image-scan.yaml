@@ -21,10 +21,10 @@ on:
         default: "0.64.1"
         type: string
       dagger-module:
-        default: "github.com/stuttgart-things/dagger/trivy@v0.141.1"
+        default: "github.com/stuttgart-things/dagger/trivy@v1.0.0"
         type: string
       dagger-version:
-        default: "0.21.12"
+        default: "1.0.0"
         type: string
       artifact-name:
         default: "trivy-image-report"
@@ -87,7 +87,7 @@ jobs:
     runs-on: ${{ inputs.runs-on }}
     continue-on-error: ${{ inputs.continue-on-error }}
     steps:
-      - name: Validate inputs handed to dagger-for-github
+      - name: Validate inputs handed to Dagger
         shell: bash
         env:
           CHECK_PLAIN_DAGGER_MODULE: ${{ inputs.dagger-module }}
@@ -95,8 +95,8 @@ jobs:
           CHECK_PLAIN_SEVERITY: ${{ inputs.severity }}
           CHECK_PLAIN_TRIVY_VERSION: ${{ inputs.trivy-version }}
         run: |
-          # dagger/dagger-for-github pastes args, call and version into its own
-          # bash script text, unquoted. A quote, $( ), backtick, ;, |, &, <, >, \
+          # The dagger steps below paste these inputs into their bash script
+          # text, unquoted. A quote, $( ), backtick, ;, |, &, <, >, \
           # or a newline in any of these values would run as shell on the runner,
           # a space would split the value into more dagger arguments. Only plain
           # values get through:
@@ -142,7 +142,7 @@ jobs:
             for value in "${values[@]}"; do
               if [[ ! "$value" =~ $rule ]] || [[ "$value" == -* ]] ||
                  { [[ "$rule" == "$pattern" ]] && ! brace_ok "$value"; }; then
-                echo "::error::input '${input}' has a value that is not allowed to reach dagger-for-github (allowed: A-Z a-z 0-9 . _ / @ : = , + -$([[ "$rule" == "$pattern" ]] && echo ' { } * ? [ ], balanced braces without , or .. inside'); must not start with -)"
+                echo "::error::input '${input}' has a value that is not allowed to reach dagger (allowed: A-Z a-z 0-9 . _ / @ : = , + -$([[ "$rule" == "$pattern" ]] && echo ' { } * ? [ ], balanced braces without , or .. inside'); must not start with -)"
                 failed=1
               fi
             done
@@ -172,7 +172,7 @@ jobs:
             echo "::error::Neither image-ref nor image-ref-artifact resolved to a value"
             exit 1
           fi
-          # The ref ends up in a shell command line (dagger-for-github args,
+          # The ref ends up in a shell command line (the dagger call,
           # and `sh -c "trivy image ..."` in the module), so only plain image
           # references get through: [host[:port]/]repo[:tag][@sha256:digest].
           REF_PATTERN='^([a-z0-9.-]+(:[0-9]+)?/)?[A-Za-z0-9._/-]+(:[A-Za-z0-9._-]+)?(@sha256:[a-f0-9]{64})?$'
@@ -188,7 +188,7 @@ jobs:
           AUTH_ARGS=""
           if [[ "$HAS_REGISTRY_PASSWORD" == "true" && "$REF" == "${REGISTRY_HOST}/"* ]]; then
             USE_AUTH=true
-            AUTH_ARGS="--registry-user env:REGISTRY_USER --registry-password env:REGISTRY_PASSWORD"
+            AUTH_ARGS="--registry-user env://REGISTRY_USER --registry-password env://REGISTRY_PASSWORD"
           fi
           {
             echo "image-ref=$REF"
@@ -197,21 +197,44 @@ jobs:
           } >> "$GITHUB_OUTPUT"
           echo "Scanning: $REF${AUTH_ARGS:+ (with registry credentials)}"
 
+      - name: Install Dagger CLI
+        shell: bash
+        env:
+          DAGGER_VERSION: ${{ inputs.dagger-version }}
+          DAGGER_MODULES: >-
+            ${{ inputs.dagger-module }}
+        run: |
+          version="${DAGGER_VERSION#v}"
+          # dagger v1 and blueprints v4 are the first releases that need Dagger 1.0.
+          # An older CLI only says that it cannot find the module.
+          for module in $DAGGER_MODULES; do
+            if [[ "$version" == 0.* && "$module" =~ stuttgart-things/(dagger/[a-z-]+@v[1-9]|blueprints/[a-z-]+@v([4-9]|[1-9][0-9]+)\.) ]]; then
+              echo "::error title=dagger-version too old for the module::${module} needs Dagger 1.0 or later, but dagger-version is ${DAGGER_VERSION}. Drop the dagger-version override, or pin a module version for 0.21 as well."
+              exit 1
+            fi
+          done
+          if [[ "$(dagger version 2>/dev/null)" =~ v${version//./\\.}([^0-9.]|$) ]]; then
+            echo "Dagger ${version} is already installed"
+            exit 0
+          fi
+          curl -fsSL https://dl.dagger.io/dagger/install.sh \
+            | BIN_DIR="${RUNNER_TEMP}/bin" DAGGER_VERSION="${version}" sh
+          echo "${RUNNER_TEMP}/bin" >> "$GITHUB_PATH"
+
       - name: Scan image
-        uses: dagger/dagger-for-github@27b130bf0f79a7f6fbbbe0fbca6760dc9bb40a77 # v8.4.1
-        with:
-          version: ${{ inputs.dagger-version }}
-          module: ${{ inputs.dagger-module }}
-          args: >-
-            scan-image
-            --image-ref ${{ steps.ref.outputs.image-ref }}
-            --severity ${{ inputs.severity }}
-            --trivy-version ${{ inputs.trivy-version }}
-            ${{ steps.ref.outputs.auth-args }}
-            export --path ./trivy-image-report.txt
         env:
           REGISTRY_USER: ${{ steps.ref.outputs.use-auth == 'true' && (inputs.registry-username || github.actor) || '' }}
           REGISTRY_PASSWORD: ${{ steps.ref.outputs.use-auth == 'true' && secrets.registry-password || '' }}
+        shell: bash
+        run: >-
+          dagger --progress plain call
+          -m ${{ inputs.dagger-module }}
+          scan-image
+          --image-ref ${{ steps.ref.outputs.image-ref }}
+          --severity ${{ inputs.severity }}
+          --trivy-version ${{ inputs.trivy-version }}
+          ${{ steps.ref.outputs.auth-args }}
+          export --path ./trivy-image-report.txt
 
       # The module's scan-image has no ignore-unfixed argument and builds its
       # own Trivy container, so neither the flag nor TRIVY_IGNORE_UNFIXED can
@@ -245,8 +268,8 @@ jobs:
 
       # A second call, because with --fail-on-finding the module returns an
       # error and `export` is never reached -- the report would go missing
-      # exactly when somebody wants it. This one hits the cache from the scan
-      # above and costs nothing.
+      # exactly when somebody wants it. It scans again: since dagger v1.0.0 the
+      # module never serves a scan from the cache.
       #
       # Needed at all because until dagger v0.129.0 the module could not fail
       # on a finding: trivy exits 0 on vulnerabilities, its exit code was
@@ -255,20 +278,19 @@ jobs:
       # continue-on-error: false got a gate that never fired.
       - name: Gate on findings
         if: ${{ inputs.fail-on-finding && !inputs.ignore-unfixed }}
-        uses: dagger/dagger-for-github@27b130bf0f79a7f6fbbbe0fbca6760dc9bb40a77 # v8.4.1
-        with:
-          version: ${{ inputs.dagger-version }}
-          module: ${{ inputs.dagger-module }}
-          args: >-
-            scan-image
-            --image-ref ${{ steps.ref.outputs.image-ref }}
-            --severity ${{ inputs.severity }}
-            --trivy-version ${{ inputs.trivy-version }}
-            ${{ steps.ref.outputs.auth-args }}
-            --fail-on-finding=true
         env:
           REGISTRY_USER: ${{ steps.ref.outputs.use-auth == 'true' && (inputs.registry-username || github.actor) || '' }}
           REGISTRY_PASSWORD: ${{ steps.ref.outputs.use-auth == 'true' && secrets.registry-password || '' }}
+        shell: bash
+        run: >-
+          dagger --progress plain call
+          -m ${{ inputs.dagger-module }}
+          scan-image
+          --image-ref ${{ steps.ref.outputs.image-ref }}
+          --severity ${{ inputs.severity }}
+          --trivy-version ${{ inputs.trivy-version }}
+          ${{ steps.ref.outputs.auth-args }}
+          --fail-on-finding=true
 
       # With ignore-unfixed the module's gate would count the unfixed findings
       # it cannot drop, so the verdict comes from the filtered report instead:
