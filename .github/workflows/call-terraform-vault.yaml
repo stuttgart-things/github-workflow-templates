@@ -44,7 +44,7 @@ on:
       dagger-version:
         required: false
         type: string
-        default: "1.0.0"
+        default: "1.0.1"
       blueprints-version:
         required: false
         type: string

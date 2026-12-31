@@ -96,7 +96,7 @@ on:
       dagger-version:
         required: false
         type: string
-        default: "1.0.0"
+        default: "1.0.1"
       argocd-module-version:
         description: "Version of stuttgart-things/blueprints/argocd"
         required: false
