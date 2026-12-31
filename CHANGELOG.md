@@ -3,7 +3,7 @@
 Semver; what counts as major / minor / patch is in the README ("Versioning").
 Consumers pin `@<sha> # vX.Y.Z`; Renovate proposes the bumps.
 
-## Unreleased
+## v3.1.0 (2026-12-31)
 
 - `call-pre-commit` (minor): new optional input `timeout-minutes` (default
   `30`) for each Dagger step. Before, a call whose engine was gone kept the
@@ -11,6 +11,11 @@ Consumers pin `@<sha> # vX.Y.Z`; Renovate proposes the bumps.
   before) limits the hooks alone.
 - `call-pre-commit`: the linting module decides whether a hook failed, not a
   text search in the output.
+- `dagger-version` defaults to `1.0.1`, the modules of `stuttgart-things/dagger`
+  to `v1.1.0`. For the modules used here, only kcl differs from `v1.0.0` (see
+  v3.0.1).
+- `call-go-release`, `call-golang-validation`, `call-push-kustomize` and
+  `call-terraform-execution` use the actions of this repository from `v3.0.0`.
 
 ## v3.0.1 (2026-12-31)
 
