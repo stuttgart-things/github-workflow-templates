@@ -65,7 +65,7 @@ on:
         default: github.com/stuttgart-things/dagger/release@v1.0.0
         type: string
       dagger-kcl-module:
-        default: github.com/stuttgart-things/dagger/kcl@v1.0.0
+        default: github.com/stuttgart-things/dagger/kcl@v1.0.1
         type: string
       dagger-version:
         default: "1.0.0"
