@@ -39,6 +39,20 @@ on:
         required: false
         type: boolean
         default: false
+      hooks-timeout:
+        description: >-
+          Longest run time of all hooks together, e.g. 90s or 15m. Without the
+          installation of pre-commit.
+        required: false
+        type: string
+        default: "15m"
+      timeout-minutes:
+        description: >-
+          Limit for each Dagger step, with everything it installs. It stops a
+          call whose engine is gone. Keep it above hooks-timeout.
+        required: false
+        type: number
+        default: 30
       dagger-version:
         description: "Dagger CLI version"
         required: false
@@ -69,6 +83,7 @@ jobs:
         env:
           CHECK_PLAIN_CONFIG_PATH: ${{ inputs.config-path }}
           CHECK_PLAIN_DAGGER_VERSION: ${{ inputs.dagger-version }}
+          CHECK_PLAIN_HOOKS_TIMEOUT: ${{ inputs.hooks-timeout }}
           CHECK_PLAIN_LINTING_MODULE_VERSION: ${{ inputs.linting-module-version }}
           CHECK_PLAIN_OUTPUT_FILE: ${{ inputs.output-file }}
           CHECK_PLAIN_SKIP_HOOKS: ${{ inputs.skip-hooks }}
@@ -171,6 +186,7 @@ jobs:
           echo "${RUNNER_TEMP}/bin" >> "$GITHUB_PATH"
 
       - name: Run pre-commit
+        timeout-minutes: ${{ inputs.timeout-minutes }}
         env:
           DAGGER_CLOUD_TOKEN: ${{ secrets.DAGGER_CLOUD_TOKEN }}
         shell: bash
@@ -180,31 +196,22 @@ jobs:
           run-pre-commit
           --src ${{ inputs.src }}
           --config-path ${{ inputs.config-path }}
+          --timeout ${{ inputs.hooks-timeout }}
           ${{ steps.skip.outputs.arg }}
           export --path ${{ inputs.output-file }}
 
       - name: Display findings
         if: always()
-        id: findings
         env:
           OUTPUT_FILE: ${{ inputs.output-file }}
         run: |
           set -eu
-          OUT="${OUTPUT_FILE}"
-          if [ ! -f "$OUT" ]; then
-            echo "::error::pre-commit findings file not found at $OUT"
-            echo "failed=true" >> "$GITHUB_OUTPUT"
+          if [ ! -f "$OUTPUT_FILE" ]; then
+            echo "::error::pre-commit did not finish, there is no findings file at $OUTPUT_FILE"
             exit 0
           fi
           echo "==> pre-commit output"
-          cat "$OUT"
-          # The dagger function masks the real exit code with `|| true`, so the
-          # text is authoritative. pre-commit prints `<hook>...Failed` per failure.
-          if grep -qE '\.\.\.+Failed$' "$OUT"; then
-            echo "failed=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "failed=false" >> "$GITHUB_OUTPUT"
-          fi
+          cat "$OUTPUT_FILE"
 
       - name: Upload findings
         if: always()
@@ -232,8 +239,21 @@ jobs:
             fi
           } >> "$GITHUB_STEP_SUMMARY"
 
+      # The same call as above, but the module decides. The hooks come from the
+      # cache of the engine, so they do not run a second time.
       - name: Fail on hook failure
-        if: always() && steps.findings.outputs.failed == 'true' && inputs.continue-on-error != true
-        run: |
-          echo "::error::one or more pre-commit hooks failed"
-          exit 1
+        if: inputs.continue-on-error != true
+        timeout-minutes: ${{ inputs.timeout-minutes }}
+        env:
+          DAGGER_CLOUD_TOKEN: ${{ secrets.DAGGER_CLOUD_TOKEN }}
+        shell: bash
+        run: >-
+          dagger --progress plain call
+          -m github.com/stuttgart-things/dagger/linting@${{ inputs.linting-module-version }}
+          run-pre-commit
+          --src ${{ inputs.src }}
+          --config-path ${{ inputs.config-path }}
+          --timeout ${{ inputs.hooks-timeout }}
+          ${{ steps.skip.outputs.arg }}
+          --fail-on-finding
+          size

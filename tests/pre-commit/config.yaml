@@ -1,0 +1,14 @@
+# For the test of call-pre-commit. The hook needs no download.
+repos:
+  - repo: local
+    hooks:
+      - id: readme
+        name: README exists
+        language: system
+        pass_filenames: false
+        entry: test -s README.md
+      - id: skipped
+        name: skipped with skip-hooks
+        language: system
+        pass_filenames: false
+        entry: "false"

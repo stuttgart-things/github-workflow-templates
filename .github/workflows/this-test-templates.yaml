@@ -59,3 +59,10 @@ jobs:
       runs-on: ubuntu-latest
       source-dir: tests/techdocs
       catalog-file: tests/techdocs/catalog-info.yaml
+
+  # The report, then the gate. src has to be a whole Git repository.
+  pre-commit:
+    uses: ./.github/workflows/call-pre-commit.yaml
+    with:
+      config-path: tests/pre-commit/config.yaml
+      skip-hooks: skipped
