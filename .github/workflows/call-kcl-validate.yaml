@@ -54,7 +54,7 @@ on:
         description: "Dagger CLI version"
         required: false
         type: string
-        default: "1.0.0"
+        default: "1.0.1"
       kcl-module-version:
         description: "Version of stuttgart-things/dagger/kcl to invoke"
         required: false
