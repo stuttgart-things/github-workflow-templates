@@ -3,6 +3,15 @@
 Semver; what counts as major / minor / patch is in the README ("Versioning").
 Consumers pin `@<sha> # vX.Y.Z`; Renovate proposes the bumps.
 
+## Unreleased
+
+- `call-pre-commit` (minor): new optional input `timeout-minutes` (default
+  `30`) for each Dagger step. Before, a call whose engine was gone kept the
+  job running until the 6 h job limit. `hooks-timeout` (default `15m`, as
+  before) limits the hooks alone.
+- `call-pre-commit`: the linting module decides whether a hook failed, not a
+  text search in the output.
+
 ## v3.0.1 (2026-12-31)
 
 - `call-push-kustomize`, `call-go-release` and `call-go-microservice-release`:

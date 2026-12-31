@@ -53,6 +53,12 @@ CHANGELOG.md for the migration):
 0.21; to stay on 0.21, stay on v2.2.0. `this-test-templates.yaml` runs the
 templates that work without secrets on the fixtures in `tests/`.
 
+**One Dagger version per shared runner.** Jobs that share a Docker daemon must
+all use the same Dagger version, in every repository. A Dagger CLI removes
+engines of other versions when it starts its own, and with them the running
+calls of other jobs (stuttgart-things/dagger#385). GitHub-hosted runners are
+not affected.
+
 Releasing: add the entry under `Unreleased` in CHANGELOG.md with each PR.
 To release, move it under the new version and run
 `gh release create vX.Y.Z --target <merge sha> --notes-file <entry>`.
@@ -404,6 +410,24 @@ jobs:
       lintprofile-path: .yamllint
       artifact-name: yaml-lint
 ```
+
+</details>
+
+<details><summary>PRE-COMMIT</summary>
+
+```yaml
+jobs:
+  pre-commit:
+    uses: stuttgart-things/github-workflow-templates/.github/workflows/call-pre-commit.yaml@<sha> # vX.Y.Z
+    with:
+      skip-hooks: hadolint-docker   # hooks that need a Docker daemon
+      hooks-timeout: 15m            # all hooks together
+      timeout-minutes: 30           # each Dagger step, with installations
+```
+
+The findings are in the log, the job summary and the artifact
+`pre-commit-findings`. `continue-on-error: true` reports failed hooks without
+failing the job; hooks that could not run still fail it.
 
 </details>
 
