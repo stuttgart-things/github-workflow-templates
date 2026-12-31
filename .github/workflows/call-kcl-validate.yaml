@@ -60,7 +60,7 @@ on:
         required: false
         type: string
         # renovate: datasource=github-releases depName=stuttgart-things/dagger
-        default: v1.0.1
+        default: v1.1.0
       kcl-image:
         description: "KCL CLI image used for the formatting check"
         required: false

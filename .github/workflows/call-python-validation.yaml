@@ -23,7 +23,7 @@ on:
         type: string
       dagger-module-version:
         # renovate: datasource=github-releases depName=stuttgart-things/dagger
-        default: v1.0.0
+        default: v1.1.0
         required: false
         type: string
       environment-name:

@@ -49,7 +49,7 @@ on:
         required: false
         type: string
         # renovate: datasource=github-releases depName=stuttgart-things/dagger
-        default: v1.0.0
+        default: v1.1.0
       artifact-retention-days:
         required: false
         type: number
