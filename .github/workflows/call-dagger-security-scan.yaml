@@ -17,7 +17,8 @@ on:
         default: "1.0.0"
         type: string
       secure-go-version:
-        default: "2.24.6"
+        # renovate: datasource=docker depName=ghcr.io/securego/gosec
+        default: "2.31.0"
         type: string
       artifact-name:
         default: "security-report"
