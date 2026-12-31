@@ -3,6 +3,16 @@
 Semver; what counts as major / minor / patch is in the README ("Versioning").
 Consumers pin `@<sha> # vX.Y.Z`; Renovate proposes the bumps.
 
+## v3.0.1 (2026-12-31)
+
+- `call-push-kustomize`, `call-go-release` and `call-go-microservice-release`:
+  the default of the kcl module is `v1.0.1`. With `v1.0.0`, the push of a
+  kustomize base failed at the login to every registry with TLS, ghcr.io
+  included. If you set the module yourself, move it to `v1.0.1` as well.
+  `call-kcl-validate` moves along.
+- `call-dagger-security-scan`: `secure-go-version` defaults to `2.31.0`.
+  `2.24.6` ships Go 1.26.0 and cannot scan a module that needs a newer Go.
+
 ## v3.0.0 (2026-12-30)
 
 Breaking: the templates run on Dagger 1.0.
