@@ -338,7 +338,7 @@ jobs:
       # homerun2-k8s-pitcher v1.0.0 with a one-line watch profile.
       - name: Verify the pushed base
         if: steps.version-after.outputs.new_release == 'true' && inputs.push-kustomize
-        uses: stuttgart-things/github-workflow-templates/actions/verify-kustomize-base@0c3573cede410d6f5644a2017a88328e4f4951f2 # main
+        uses: stuttgart-things/github-workflow-templates/actions/verify-kustomize-base@cfb3016e23f3955d990d27bf42659fc94dd2749f # main
         with:
           artifact-ref: ${{ inputs.kustomize-oci-repo }}:${{ steps.version-after.outputs.version }}
           registry-token: ${{ secrets.GITHUB_TOKEN }}
